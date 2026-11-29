@@ -25,7 +25,14 @@ describe('экран списка сигналов', () => {
     await render(<SignalsListScreen api={api} onOpenSignal={jest.fn()} pollMs={0} />);
     await screen.findByTestId('list-empty');
     expect(screen.getByText('Сигналов пока нет')).toBeTruthy();
-    expect(screen.getByText(/Сервер проверил рынок/)).toBeTruthy();
+    expect(screen.getByText(/Основной сервер не сохранил сигналов/)).toBeTruthy();
+  });
+
+  it('пустой список при выключенном основном scanner честно объясняет, почему новых сигналов нет', async () => {
+    const { api } = makeFakeApi({ signals: makeList([], { scannerEnabled: false }) });
+    await render(<SignalsListScreen api={api} onOpenSignal={jest.fn()} pollMs={0} />);
+    await screen.findByTestId('list-empty');
+    expect(screen.getByText(/Основной серверный сканер V3\.4 выключен/)).toBeTruthy();
   });
 
   it('сетевая ошибка отличается от пустого списка и позволяет повторить', async () => {

@@ -29,6 +29,7 @@ import signalsRouter from './routes/signals.js';
 import marketDataRouter, { marketDataLimiter } from './routes/marketData.js';
 import radarRouter from './routes/radar.js';
 import notificationsRouter from './routes/notifications.js';
+import v34MobileRouter from './routes/v34Mobile.js';
 // Strategy Lab — изолированный research-контур (ADMIN ONLY, RESEARCH ONLY).
 import strategyLabRouter from './routes/strategyLab.js';
 
@@ -128,6 +129,8 @@ export function createApp(options = {}) {
   // Публичное чтение: состояние стратегий и сигналы серверного движка.
   app.use('/api/strategies', strategiesRouter);
   app.use('/api/signals', signalsRouter);
+  // Read-only mobile DTOs over the same primary strategy/signal store and market gateway.
+  app.use('/api/v1', v34MobileRouter);
   // Persisted server detector state/history; no browser exchange WebSocket is authoritative.
   app.use('/api/radar', radarRouter);
 

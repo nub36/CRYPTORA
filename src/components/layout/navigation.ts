@@ -13,6 +13,7 @@ import {
   Grid,
   BookOpen,
   Newspaper,
+  Smartphone,
   Calendar,
   PieChart,
   FlaskConical,
@@ -50,9 +51,9 @@ export interface SubNavItem extends NavItem {
  *    ограничение: 6 пунктов с кеглем 13px — максимум, который гарантированно
  *    помещается в одну строку вместе с сервисными контролами на 1280px
  *    (проверено реальными замерами в scripts/screenshot-qa.mjs).
- *    Сейчас занято 5 слотов: «Рынок» и «Фьючерсы» объединены в один пункт с
+ *    Сейчас занято 6 слотов: «Рынок» и «Фьючерсы» объединены в один пункт с
  *    dropdown (Спот / Фьючерсы), а «Ликвидации» и «Радар» перенесены в
- *    «Инструменты» — освободившиеся места отданы «Статьям» и «Новостям».
+ *    «Инструменты» — освободившиеся места отданы «Статьям», «Новостям» и «Android».
  *  - Вторичные аналитические и рабочие разделы живут в двух группированных
  *    меню (`ANALYTICS_NAV_ITEMS`, `TOOLS_NAV_ITEMS`) — поэтому при нехватке
  *    места сжимаются сервисные контролы, а не кегль навигации.
@@ -69,6 +70,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Скринер', path: '/screener', icon: Sliders },
   { label: 'Статьи', path: '/articles', icon: BookOpen },
   { label: 'Новости', path: '/news', icon: Newspaper },
+  { label: 'Android', path: '/app', icon: Smartphone },
 ];
 
 export const ANALYTICS_NAV_ITEMS: SubNavItem[] = [

@@ -25,7 +25,15 @@ permissions:
   contents: read
 
 on:
+  # Release APK generation is deliberately manual: a PR must never produce an
+  # installable artifact while the primary HTTPS API address is unverified.
   workflow_dispatch:
+    inputs:
+      backend_url_verified:
+        description: "I verified V34_API_BASE_URL is the live HTTPS primary CRYPTORA API and GET /api/v1/meta reports the V3.4 read-only contract"
+        type: boolean
+        required: true
+        default: false
   push:
     paths:
       - 'v34-app/mobile/**'
@@ -46,6 +54,8 @@ concurrency:
 jobs:
   standalone-apk:
     name: standalone release APK (embedded JS bundle)
+    # Only an explicit manual confirmation with a configured URL can reach APK build steps.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.backend_url_verified == true && vars.V34_API_BASE_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -94,10 +104,40 @@ jobs:
           fi
           exit "$status"
 
+      - name: Validate confirmed HTTPS API before native build
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL }}
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ?? '';
+          if (!raw) throw new Error('V34_API_BASE_URL is empty; refusing to build an APK');
+          const url = new URL(raw);
+          if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+            throw new Error('V34_API_BASE_URL must be an HTTPS origin without credentials, path, query, or fragment');
+          }
+          const host = url.hostname.toLowerCase();
+          const placeholders = ['example.com', 'example.org', 'example.net', 'example', 'test', 'invalid', 'localdomain'];
+          if (placeholders.some((value) => host === value || host.endsWith(`.${value}`))
+            || ['your-domain', 'yourdomain', 'changeme', 'placeholder', 'signals.example'].some((value) => host.includes(value))) {
+            throw new Error('V34_API_BASE_URL is a placeholder; refusing to build an APK');
+          }
+          const response = await fetch(`${url.origin}/api/v1/meta`, { signal: AbortSignal.timeout(15_000) });
+          if (!response.ok) throw new Error(`Primary API meta check failed with HTTP ${response.status}`);
+          const meta = await response.json();
+          if (meta?.apiVersion !== 'primary-v34-readonly/1'
+            || meta?.strategy?.id !== 'V3_4_HTF_ZONE_MITIGATION_QUALITY'
+            || meta?.engine?.enabled !== false
+            || meta?.marketData?.exchange !== 'Binance'
+            || meta?.marketData?.venue !== 'spot'
+            || meta?.marketData?.readOnly !== true
+            || meta?.marketData?.orderPlacement !== false) {
+            throw new Error('Primary API must report the disabled, read-only V3.4 Spot contract');
+          }
+          console.log(`Confirmed HTTPS API contract: ${host}`);
+          NODE
+
       - name: Prebuild native Android project
         env:
-          # Адрес backend подставляется на этапе сборки. Пусто — приложение
-          # честно покажет «Сервер не настроен» (проверяется эмулятором).
           EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL }}
         run: npx expo prebuild --platform android --clean --no-install
 

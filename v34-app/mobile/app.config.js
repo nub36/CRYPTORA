@@ -23,8 +23,6 @@ module.exports = ({ config }) => ({
     // versionCode увеличивается при каждом релизе: Android не даёт поставить
     // APK с тем же или меньшим кодом поверх предыдущего.
     versionCode: 2,
-    // POST_NOTIFICATIONS обязателен для Android 13+.
-    permissions: ['POST_NOTIFICATIONS'],
     blockedPermissions: [
       // Приложение не торгует и не читает устройство: лишние разрешения вырезаны.
       'android.permission.READ_EXTERNAL_STORAGE',
@@ -34,7 +32,6 @@ module.exports = ({ config }) => ({
       'android.permission.RECORD_AUDIO',
     ],
   },
-  plugins: ['expo-notifications'],
   extra: {
     // Реальный адрес подставляет CI/владелец при сборке. Пустая строка — это
     // честное «не настроено», приложение покажет ошибку конфигурации.

@@ -63,8 +63,11 @@ describe('real routes over real HTTP', () => {
   let close: () => Promise<void>;
   let client: HttpClient;
 
+  let db: InstanceType<typeof MemoryDb>;
+
   beforeAll(async () => {
-    __setPoolForTests(new MemoryDb().asPool());
+    db = new MemoryDb();
+    __setPoolForTests(db.asPool());
     const harness = await listen(createApp({ sessionStore: 'memory' }));
     client = harness.client;
     close = harness.close;
@@ -91,6 +94,86 @@ describe('real routes over real HTTP', () => {
         'https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT',
         expect.objectContaining({ method: 'GET' }),
       );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('GET /api/v1/meta exposes the primary V3.4 server state and canonical defaults', async () => {
+    const res = await client.get('/api/v1/meta');
+    expect(res.status).toBe(200);
+    const body = res.body as {
+      strategy: { id: string; timeframes: { exec: string; context: string[] } };
+      universe: { symbols: string[]; pairs: Array<{ exchangeSymbol: string }> };
+      engine: { enabled: boolean };
+      marketData: { readOnly: boolean; orderPlacement: boolean };
+      push: { enabled: boolean };
+    };
+    expect(body.strategy).toMatchObject({
+      id: 'V3_4_HTF_ZONE_MITIGATION_QUALITY',
+      timeframes: { exec: '1h', context: ['4h'] },
+    });
+    expect(body.universe.symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT']);
+    expect(body.universe.pairs.map((pair) => pair.exchangeSymbol)).toEqual(body.universe.symbols);
+    expect(body.engine.enabled).toBe(false);
+    expect(body.marketData).toMatchObject({ readOnly: true, orderPlacement: false });
+    expect(body.push.enabled).toBe(false);
+  });
+
+  it('GET /api/v1/signals returns an honest empty primary-server list when no rows exist', async () => {
+    const res = await client.get('/api/v1/signals');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      items: [],
+      count: 0,
+      total: 0,
+      scannerEnabled: false,
+      source: 'primary-server',
+      stale: false,
+    });
+  });
+
+  it('POST/PATCH/DELETE are not exposed under /api/v1 and do not touch the database', async () => {
+    const before = db.executed.length;
+    const responses = await Promise.all([
+      client.post('/api/v1/signals', { strategyId: 'V3_4_HTF_ZONE_MITIGATION_QUALITY' }),
+      client.patch('/api/v1/signals/00000000-0000-4000-8000-000000000001', { status: 'CLOSED' }),
+      client.delete('/api/v1/signals/00000000-0000-4000-8000-000000000001'),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([404, 404, 404]);
+    expect(db.executed.slice(before)).toEqual([]);
+  });
+
+  it('GET /api/v1/candles uses the fixed server gateway and rejects pairs outside the V3.4 universe', async () => {
+    const intervalMs = 3_600_000;
+    const openTime = Math.floor(Date.now() / intervalMs) * intervalMs;
+    const closeTime = openTime + intervalMs - 1;
+    const expectedUpstream = 'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=20';
+    const realFetch = globalThis.fetch;
+    const upstreamCalls: string[] = [];
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith('https://api.binance.com/')) return realFetch(input, init);
+      upstreamCalls.push(url);
+      expect(url).toBe(expectedUpstream);
+      return Response.json([[openTime, '100', '110', '95', '105', '123.4', closeTime]]);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const rejected = await client.get('/api/v1/candles?symbol=ADAUSDT&interval=1h&limit=20');
+      expect(rejected.status).toBe(400);
+      expect(upstreamCalls).toEqual([]);
+
+      const res = await client.get('/api/v1/candles?symbol=BTCUSDT&interval=1h&limit=20');
+      expect(res.status).toBe(200);
+      expect(upstreamCalls).toEqual([expectedUpstream]);
+      expect(res.body).toMatchObject({
+        exchangeSymbol: 'BTCUSDT',
+        interval: '1h',
+        count: 1,
+        candles: [{ open: 100, high: 110, low: 95, close: 105, volume: 123.4 }],
+        source: { exchange: 'Binance' },
+      });
     } finally {
       vi.unstubAllGlobals();
     }

@@ -186,6 +186,17 @@ describe('конфигурация standalone-сборки', () => {
     expect(appConfig).toContain("apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || ''");
   });
 
+  it('APK собирается только вручную после подтверждения HTTPS backend и проверки API-контракта', () => {
+    expect(workflow).toContain('workflow_dispatch:');
+    expect(workflow).toContain('inputs.backend_url_verified == true');
+    expect(workflow).toContain('vars.V34_API_BASE_URL !=');
+    expect(workflow).toContain('https:');
+    expect(workflow).toContain('/api/v1/meta');
+    expect(workflow).toContain('primary-v34-readonly/1');
+    expect(workflow).toContain('meta?.engine?.enabled !== false');
+    expect(workflow).toContain("meta?.strategy?.id !== 'V3_4_HTF_ZONE_MITIGATION_QUALITY'");
+  });
+
   it('CI собирает release (bundle внутри), а не debug', () => {
     expect(workflow).toContain('assembleRelease');
     expect(workflow).not.toContain('assembleDebug');

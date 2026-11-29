@@ -227,8 +227,8 @@ function PairMarket({ api, meta, pairs, pair, onSelect, onOpenSignal, pollMs }: 
         </Text>
         <Text style={styles.caption}>
           {candles.data?.source
-            ? `Источник: ${candles.data.source.exchange} · получено сервером ${formatUtc(candles.data.asOf)}`
-            : 'Данные графика отдаёт backend V3.4; телефон к бирже не обращается.'}
+            ? `Источник: ${candles.data.source.exchange} · свечей: ${candles.data.count} · сервер ${formatUtc(candles.data.asOf)}`
+            : 'Свечи запрашиваются через основной backend CRYPTORA; телефон к бирже не обращается.'}
         </Text>
       </View>
 
@@ -254,7 +254,7 @@ function PairMarket({ api, meta, pairs, pair, onSelect, onOpenSignal, pollMs }: 
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <SignalCard signal={item} onPress={onOpenSignal} />}
       ListHeaderComponent={header}
-      ListEmptyComponent={<SignalsPlaceholder phase={signals.phase} error={signals.error} pair={pair} asOf={signals.data?.asOf ?? null} onRetry={signals.refresh} />}
+      ListEmptyComponent={<SignalsPlaceholder phase={signals.phase} error={signals.error} pair={pair} asOf={signals.data?.asOf ?? null} scannerEnabled={meta?.engine.enabled === true} stale={signals.data?.stale === true} onRetry={signals.refresh} />}
       contentContainerStyle={styles.listContent}
       refreshControl={
         <RefreshControl
@@ -272,12 +272,14 @@ function PairMarket({ api, meta, pairs, pair, onSelect, onOpenSignal, pollMs }: 
 }
 
 function SignalsPlaceholder({
-  phase, error, pair, asOf, onRetry,
+  phase, error, pair, asOf, scannerEnabled, stale, onRetry,
 }: {
   phase: 'loading' | 'ready' | 'error';
   error: { message: string } | null;
   pair: PairInfo;
   asOf: string | null;
+  scannerEnabled: boolean;
+  stale: boolean;
   onRetry: () => Promise<void>;
 }) {
   if (phase === 'loading') {
@@ -299,12 +301,20 @@ function SignalsPlaceholder({
       </View>
     );
   }
+  const title = !scannerEnabled
+    ? 'Сканер V3.4 выключен'
+    : stale
+      ? 'Нет свежего статуса сканера'
+      : 'Сигналов по паре нет';
+  const message = !scannerEnabled
+    ? 'Показываются только сигналы, уже сохранённые основным backend. Новые сканы и сигналы не создаются.'
+    : stale
+      ? `Сохранённых сигналов по ${pair.symbol} нет; последний статус сканера устарел. Это не подтверждает отсутствие сетапов. Данные на ${formatUtc(asOf)}.`
+      : `Основной сервер не сохранил сигналов по ${pair.symbol}. Данные на ${formatUtc(asOf)}.`;
   return (
     <View style={styles.placeholder} testID="signals-empty">
-      <Text style={styles.errorTitle}>Сигналов по паре нет</Text>
-      <Text style={styles.errorText}>
-        {`Сервер проверил рынок и не нашёл сетапов по ${pair.symbol}. Данные на ${formatUtc(asOf)}.`}
-      </Text>
+      <Text style={styles.errorTitle}>{title}</Text>
+      <Text style={styles.errorText}>{message}</Text>
     </View>
   );
 }

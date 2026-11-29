@@ -8,8 +8,8 @@ name: V3.4 product (core + server + mobile)
 # врёт.
 #
 # Ограничения по доступу: только чтение репозитория, никаких секретов, никакой
-# публикации APK/релизов. Debug-APK собирается отдельным workflow и релизом не
-# является.
+# публикации APK/релизов. Проверочный release APK (debug-keystore) собирается
+# отдельным вручную gated workflow и релизом магазина не является.
 
 on:
   pull_request:
@@ -118,3 +118,13 @@ jobs:
             done < <(tail -n 30 /tmp/jest.log)
           fi
           exit "$status"
+
+      # Проверяем Android JS bundle отдельно. Это намеренно НЕ собирает APK и
+      # получает пустой backend URL, пока production HTTPS не подтверждён.
+      - name: Export Android JS bundle (not an APK)
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ''
+        run: |
+          npx expo export --platform android --output-dir "$RUNNER_TEMP/v34-mobile-export"
+          test -s "$RUNNER_TEMP/v34-mobile-export/metadata.json"
+          find "$RUNNER_TEMP/v34-mobile-export" -type f -name '*.hbc' -size +200k -print -quit | grep -q .

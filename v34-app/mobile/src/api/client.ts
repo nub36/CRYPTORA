@@ -1,5 +1,5 @@
 /**
- * HTTP-клиент нового backend'а V3.4.
+ * HTTP-клиент read-only API мобильного приложения основного backend CRYPTORA.
  *
  * Требования:
  *   • никаких вычислений стратегии на телефоне — только запросы и проверка
@@ -11,7 +11,7 @@
  *     есть.
  */
 import type {
-  Candle, CandlesResponse, DeviceRegistrationResponse, MetaResponse, SignalView, SignalsListResponse,
+  Candle, CandlesResponse, MetaResponse, SignalView, SignalsListResponse,
 } from './types';
 
 export type ApiErrorKind = 'network' | 'timeout' | 'http' | 'parse' | 'config';
@@ -54,7 +54,6 @@ export interface ApiClient {
   getSignal(id: string): Promise<SignalView>;
   getMeta(): Promise<MetaResponse>;
   getCandles(params: CandleParams): Promise<CandlesResponse>;
-  registerDevice(token: string, platform?: 'android' | 'ios'): Promise<DeviceRegistrationResponse>;
 }
 
 function trimBase(baseUrl: string): string {
@@ -67,8 +66,12 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 /** Минимальная проверка формы: приложение не должно падать на мусорном ответе. */
 function assertSignalsList(value: unknown): SignalsListResponse {
-  if (!isRecord(value) || !Array.isArray(value.items)) {
-    throw new ApiError('parse', 'ответ сервера не похож на список сигналов');
+  if (!isRecord(value) || !Array.isArray(value.items)
+    || typeof value.scannerEnabled !== 'boolean'
+    || value.source !== 'primary-server'
+    || typeof value.stale !== 'boolean'
+    || typeof value.asOf !== 'string') {
+    throw new ApiError('parse', 'ответ основного сервера не похож на список сигналов');
   }
   return value as unknown as SignalsListResponse;
 }
@@ -103,6 +106,23 @@ function assertSignal(value: unknown): SignalView {
   return value as unknown as SignalView;
 }
 
+function assertMeta(value: unknown): MetaResponse {
+  if (!isRecord(value)
+    || !isRecord(value.strategy)
+    || !isRecord(value.universe)
+    || !Array.isArray(value.universe.symbols)
+    || !Array.isArray(value.universe.pairs)
+    || !isRecord(value.engine)
+    || typeof value.engine.enabled !== 'boolean'
+    || !isRecord(value.marketData)
+    || typeof value.marketData.exchange !== 'string'
+    || !isRecord(value.push)
+    || typeof value.push.enabled !== 'boolean') {
+    throw new ApiError('parse', 'ответ основного сервера не содержит конфигурацию мобильного API');
+  }
+  return value as unknown as MetaResponse;
+}
+
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const baseUrl = trimBase(options.baseUrl ?? '');
   if (!/^https?:\/\//i.test(baseUrl)) {
@@ -135,8 +155,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (!response.ok) {
       let detail = '';
       try {
-        const body = (await response.json()) as { message?: string };
-        detail = body?.message ?? '';
+        const body = (await response.json()) as { message?: string; error?: string };
+        detail = typeof body?.message === 'string'
+          ? body.message
+          : typeof body?.error === 'string'
+            ? body.error
+            : '';
       } catch {
         detail = '';
       }
@@ -169,10 +193,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return assertSignal(body.signal);
     },
     async getMeta(): Promise<MetaResponse> {
-      return request<MetaResponse>('/api/v1/meta', undefined, (v) => {
-        if (!isRecord(v) || !isRecord(v.strategy)) throw new ApiError('parse', 'ответ сервера не содержит описание стратегии');
-        return v as unknown as MetaResponse;
-      });
+      return request<MetaResponse>('/api/v1/meta', undefined, assertMeta);
     },
     async getCandles(params: CandleParams): Promise<CandlesResponse> {
       const qs = new URLSearchParams();
@@ -180,13 +201,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       qs.set('interval', params.interval ?? '1h');
       if (params.limit !== undefined) qs.set('limit', String(params.limit));
       return request(`/api/v1/candles?${qs.toString()}`, undefined, assertCandles);
-    },
-    async registerDevice(token: string, platform: 'android' | 'ios' = 'android'): Promise<DeviceRegistrationResponse> {
-      return request<DeviceRegistrationResponse>('/api/v1/devices', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token, platform }),
-      });
     },
   };
 }

@@ -84,6 +84,9 @@ export const Footer: React.FC = () => {
               <li>
                 <Link to="/liquidations" className="hover:text-cyan-400 transition-colors">Аналитика ликвидаций</Link>
               </li>
+              <li>
+                <Link to="/app" className="font-semibold text-cyan-300 hover:text-cyan-200 transition-colors">Android-приложение V3.4</Link>
+              </li>
             </ul>
           </div>
 
