@@ -51,9 +51,9 @@ export interface SubNavItem extends NavItem {
  *    ограничение: 6 пунктов с кеглем 13px — максимум, который гарантированно
  *    помещается в одну строку вместе с сервисными контролами на 1280px
  *    (проверено реальными замерами в scripts/screenshot-qa.mjs).
- *    Сейчас занято 6 слотов: «Рынок» и «Фьючерсы» объединены в один пункт с
- *    dropdown (Спот / Фьючерсы), а «Ликвидации» и «Радар» перенесены в
- *    «Инструменты» — освободившиеся места отданы «Статьям», «Новостям» и «Android».
+ *    Сейчас занято 5 слотов: «Рынок» и «Фьючерсы» объединены в один пункт с
+ *    dropdown (Спот / Фьючерсы), а «Ликвидации», «Радар» и Android перенесены в
+ *    группированное меню «Инструменты».
  *  - Вторичные аналитические и рабочие разделы живут в двух группированных
  *    меню (`ANALYTICS_NAV_ITEMS`, `TOOLS_NAV_ITEMS`) — поэтому при нехватке
  *    места сжимаются сервисные контролы, а не кегль навигации.
@@ -70,7 +70,6 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Скринер', path: '/screener', icon: Sliders },
   { label: 'Статьи', path: '/articles', icon: BookOpen },
   { label: 'Новости', path: '/news', icon: Newspaper },
-  { label: 'Android', path: '/app', icon: Smartphone },
 ];
 
 export const ANALYTICS_NAV_ITEMS: SubNavItem[] = [
@@ -89,6 +88,7 @@ export const TOOLS_NAV_ITEMS: SubNavItem[] = [
   { label: 'Журнал', sublabel: 'Ручной дневник сделок и самодисциплина', path: '/journal', icon: BookOpen },
   { label: 'Стратегии', sublabel: 'Лаборатория формализованных правил', path: '/strategies', icon: Cpu },
   { label: 'Сигналы', sublabel: 'LIVE-сетапы V3.0 / V3.3 / V2.8, журнал append-only', path: '/signals', icon: BarChart3 },
+  { label: 'Android', sublabel: 'Мобильное приложение V3.4 · только чтение', path: '/app', icon: Smartphone },
 ];
 
 /**
