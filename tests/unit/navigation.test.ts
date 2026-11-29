@@ -17,15 +17,14 @@ import {
  */
 describe('Навигационная модель терминала CRYPTORA', () => {
   it('прямая навигация не превышает бюджет ёмкости (максимум 6 пунктов)', () => {
-    // Бюджет — верхняя граница: «Рынок» и «Фьючерсы» объединены в один пункт
-    // с dropdown, поэтому занято 5 слотов из 6. Пустой навигации быть не может.
+    // Бюджет — верхняя граница, не цель заполнения: grouped links stay in menus.
+    // Пустой навигации быть не может.
     expect(PRIMARY_NAV_ITEMS.length).toBeLessThanOrEqual(PRIMARY_NAV_CAPACITY);
     expect(PRIMARY_NAV_ITEMS.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('v0.9.3: в прямой навигации — Статьи и Новости, а Ликвидации и Радар — в «Инструментах»', () => {
-    // Основной запрос UX-прохода по скриншотам владельца. Порядок закреплён:
-    // он определяет визуальную раскладку шапки на 1280px.
+  it('держит Android, Ликвидации и Радар в «Инструментах», сохраняя компактную прямую навигацию', () => {
+    // Порядок primary nav закреплён: его раскладка проверяется на desktop/mobile.
     expect(PRIMARY_NAV_ITEMS.map((i) => i.label)).toEqual([
       'Обзор',
       'Рынок',
@@ -34,8 +33,10 @@ describe('Навигационная модель терминала CRYPTORA', 
       'Новости',
     ]);
     expect(PRIMARY_NAV_ITEMS.map((i) => i.path)).toContain('/news');
-    // Перенесённые разделы не потеряны и не задвоены: они только в «Инструментах».
+    expect(PRIMARY_NAV_ITEMS.map((i) => i.path)).not.toContain('/app');
+    // Группированные разделы не потеряны и не задвоены.
     const toolsPaths = TOOLS_NAV_ITEMS.map((i) => i.path);
+    expect(toolsPaths).toContain('/app');
     expect(toolsPaths).toContain('/liquidations');
     expect(toolsPaths).toContain('/radar');
     expect(PRIMARY_NAV_ITEMS.map((i) => i.path)).not.toContain('/liquidations');
@@ -63,8 +64,8 @@ describe('Навигационная модель терминала CRYPTORA', 
       'Экосистемы',
       'Календарь',
     ]);
-    // v0.9.3: «Ликвидации» и «Радар» перенесены из primary в «Инструменты»,
-    // «Статьи» — наоборот, подняты в primary (вместе с новыми «Новостями»).
+    // «Ликвидации», «Радар» и Android остаются в grouped menu; Articles and News
+    // keep their primary-navigation slots.
     expect(tools.map((i) => i.label)).toEqual([
       'Инструменты',
       'Ликвидации',
@@ -73,6 +74,7 @@ describe('Навигационная модель терминала CRYPTORA', 
       'Журнал',
       'Стратегии',
       'Сигналы',
+      'Android',
     ]);
 
     for (const item of [...analytics, ...tools]) {
@@ -112,6 +114,7 @@ describe('Навигационная модель терминала CRYPTORA', 
       '/portfolio',
       '/articles',
       '/news',
+      '/app',
     ];
 
     for (const route of STATIC_APP_ROUTES) {

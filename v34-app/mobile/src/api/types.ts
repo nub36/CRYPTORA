@@ -1,5 +1,5 @@
 /**
- * Контракт API продукта V3.4 (совпадает с server/src/presentation.ts и api.ts).
+ * DTO read-only API-адаптера основного backend: server/routes/v34Mobile.js.
  *
  * Принцип: клиент НИЧЕГО не досчитывает. Отсутствующий уровень — null, и
  * подставлять вместо него другую цену запрещено. Все уровни, статусы и времена
@@ -63,7 +63,7 @@ export interface SignalView {
   setupAt: string;
   publishedAt: string;
   entryZone: { low: number; high: number } | null;
-  entry: { price: number; at: string } | null;
+  entry: { price: number; at: string | null } | null;
   /** null = серверного стопа нет. НЕ равно цене входа. */
   initialStopLoss: number | null;
   targets: SignalTarget[];
@@ -120,6 +120,8 @@ export interface SignalsListResponse {
   asOf: string;
   stale: boolean;
   staleReason: string | null;
+  scannerEnabled: boolean;
+  source: 'primary-server';
 }
 
 export interface MetaStrategyInfo {
@@ -127,40 +129,12 @@ export interface MetaStrategyInfo {
   version: string;
   name: string;
   nameRu: string;
-  liveVariant: string;
   badge: string;
   badgeLabel: string;
-  researchNote: string;
-  exitRule: string;
-  qualityGates: { entryZoneAtrPad: number; tp1MinR: number; tp2MinR: number };
-  entryZoneHalfWidthAtr: number;
-  timeframes: { exec: string; context: string };
-  warmupBars: number;
-  candleLimits: { '1h': number; '4h': number };
-  defaultScanIntervalSeconds: number;
-  description: {
-    short: string;
-    entry: string;
-    stop: string;
-    targets: string;
-    riskNote: string;
-    limitations: string[];
-  };
+  timeframes: { exec: string; context: string[] };
 }
 
-export interface MetaSymbolStatus {
-  symbol: string;
-  lastScanAt: string | null;
-  lastSuccessAt: string | null;
-  lastBarOpenTime: string | null;
-  closedBars: { '1h': number; '4h': number };
-  gaps1h: number;
-  dataError: string | null;
-  source: { exchange: string; isFallback: boolean } | null;
-  notes: string[];
-}
-
-/** Ответ GET /api/v1/meta — форма 1:1 с server/src/api.ts. */
+/** Ответ GET /api/v1/meta, собранный первичным backend CRYPTORA. */
 export interface MetaResponse {
   apiVersion: string;
   serverVersion: string;
@@ -171,18 +145,7 @@ export interface MetaResponse {
     symbols: string[];
     defaultSymbols: string[];
     quote: string;
-    /** Пары для витрины: имя и биржевой символ — из конфигурации сервера. */
-    pairs?: PairInfo[];
-  };
-  /** Ограничения эндпоинта свечей — тоже сообщает сервер. */
-  candles?: {
-    endpoint: string;
-    intervals: string[];
-    defaultLimit: number;
-    minLimit: number;
-    maxLimit: number;
-    source: string;
-    note: string;
+    pairs: PairInfo[];
   };
   marketData: {
     id: string;
@@ -196,38 +159,24 @@ export interface MetaResponse {
     requestTimeoutMs: number;
   };
   engine: {
+    enabled: boolean;
+    status: string;
+    scanIntervalSeconds: number;
     scanIntervalMs: number;
     scanStaleAfterMs: number;
-    maxBarAgeMs: number;
+    lastScanAt: string | null;
+    lastSignalAt: string | null;
+    lastSuccessfulScanAt: string | null;
+    hasError: boolean;
     dataStatus: 'fresh' | 'stale' | 'error' | 'unknown';
     staleReason: string | null;
-    lastScanAt: string | null;
-    lastSuccessfulScanAt: string | null;
-    lastScan: {
-      startedAt: string | null;
-      finishedAt: string | null;
-      status: string;
-      symbolsTotal: number;
-      symbolsOk: number;
-      signalsNew: number;
-      error: string | null;
-    } | null;
-    perSymbol: MetaSymbolStatus[];
   };
   push: {
     enabled: boolean;
     configured: boolean;
     missing: string[];
     reason: string | null;
-    devices?: { enabled: number; total: number };
   };
   statuses: { all: string[]; open: string[]; closed: string[] };
   disclaimer: string;
 }
-
-export type DeviceRegistrationResponse = {
-  ok: boolean;
-  registered: boolean;
-  pushConfigured: boolean;
-  note: string | null;
-};

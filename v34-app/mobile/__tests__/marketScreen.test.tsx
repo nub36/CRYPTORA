@@ -114,7 +114,7 @@ describe('экран «Пары»', () => {
 
     await screen.findByTestId('signals-empty');
     expect(screen.getByText('Сигналов по паре нет')).toBeTruthy();
-    expect(screen.getByText(/Сервер проверил рынок/)).toBeTruthy();
+    expect(screen.getByText(/Основной сервер не сохранил сигналов/)).toBeTruthy();
     expect(screen.queryByTestId('market-candles-level-sl')).toBeNull();
     expect(screen.queryByTestId('market-candles-level-tp1')).toBeNull();
     expect(screen.getByText(/серверных уровней по паре нет/)).toBeTruthy();

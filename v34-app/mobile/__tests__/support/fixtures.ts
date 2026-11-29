@@ -106,6 +106,8 @@ export function makeList(items: SignalView[], overrides: Partial<SignalsListResp
     asOf: '2026-10-05T12:00:00.000Z',
     stale: false,
     staleReason: null,
+    scannerEnabled: true,
+    source: 'primary-server',
     ...overrides,
   };
 }
@@ -121,40 +123,15 @@ export function makeMeta(overrides: Partial<MetaResponse> = {}): MetaResponse {
       version: '3.4',
       name: 'HTF zone mitigation + quality gates',
       nameRu: 'Митигация старшей зоны с гейтами качества',
-      liveVariant: 'V34_LIVE',
       badge: 'DERIVED_NO_BACKTEST',
       badgeLabel: 'исследование без бэктеста',
-      researchNote: 'Производная логика без подтверждённого бэктеста.',
-      exitRule: 'TP1 → безубыток; TP2 закрывает остаток.',
-      qualityGates: { entryZoneAtrPad: 0.25, tp1MinR: 0.5, tp2MinR: 1 },
-      entryZoneHalfWidthAtr: 0.35,
-      timeframes: { exec: '1h', context: '4h' },
-      warmupBars: 60,
-      candleLimits: { '1h': 400, '4h': 400 },
-      defaultScanIntervalSeconds: 60,
-      description: {
-        short: 'Серверный детектор сетапов.',
-        entry: 'Лимитный коридор вокруг close.',
-        stop: 'Структурный стоп.',
-        targets: 'TP1 = середина ноги.',
-        riskNote: 'Не инвестиционная рекомендация.',
-        limitations: ['Производная без бэктеста.'],
-      },
+      timeframes: { exec: '1h', context: ['4h'] },
     },
     universe: {
       symbols: ['BTCUSDT'],
       defaultSymbols: ['BTCUSDT'],
       quote: 'USDT',
       pairs: [{ symbol: 'BTC/USDT', exchangeSymbol: 'BTCUSDT' }],
-    },
-    candles: {
-      endpoint: '/api/v1/candles',
-      intervals: ['1h', '4h'],
-      defaultLimit: 120,
-      minLimit: 20,
-      maxLimit: 300,
-      source: 'binance-spot-public-klines',
-      note: 'Свечи отдаёт backend после проверки ответа биржи.',
     },
     marketData: {
       id: 'binance-spot-public-klines',
@@ -168,37 +145,19 @@ export function makeMeta(overrides: Partial<MetaResponse> = {}): MetaResponse {
       requestTimeoutMs: 10000,
     },
     engine: {
+      enabled: true,
+      status: 'ON',
+      scanIntervalSeconds: 60,
       scanIntervalMs: 60000,
       scanStaleAfterMs: 180000,
-      maxBarAgeMs: 5400000,
+      lastScanAt: '2026-10-05T11:59:00.000Z',
+      lastSignalAt: null,
+      lastSuccessfulScanAt: '2026-10-05T11:59:00.000Z',
+      hasError: false,
       dataStatus: 'fresh',
       staleReason: null,
-      lastScanAt: '2026-10-05T11:59:00.000Z',
-      lastSuccessfulScanAt: '2026-10-05T11:59:00.000Z',
-      lastScan: {
-        startedAt: '2026-10-05T11:59:00.000Z',
-        finishedAt: '2026-10-05T11:59:03.000Z',
-        status: 'SUCCESS',
-        symbolsTotal: 1,
-        symbolsOk: 1,
-        signalsNew: 0,
-        error: null,
-      },
-      perSymbol: [
-        {
-          symbol: 'BTCUSDT',
-          lastScanAt: '2026-10-05T11:59:00.000Z',
-          lastSuccessAt: '2026-10-05T11:59:00.000Z',
-          lastBarOpenTime: '2026-10-05T10:00:00.000Z',
-          closedBars: { '1h': 400, '4h': 400 },
-          gaps1h: 0,
-          dataError: null,
-          source: { exchange: 'Binance', isFallback: false },
-          notes: [],
-        },
-      ],
     },
-    push: { enabled: false, configured: false, missing: ['V34_FCM_SERVICE_ACCOUNT_FILE'], reason: 'push отключён', devices: { enabled: 0, total: 0 } },
+    push: { enabled: false, configured: false, missing: ['FCM API не подключён к основному backend'], reason: 'push отключён' },
     statuses: { all: ['ACTIVE', 'FILLED'], open: ['ACTIVE', 'FILLED'], closed: ['CLOSED'] },
     disclaimer: 'Аналитические сигналы, не инвестиционная рекомендация.',
     ...overrides,
@@ -210,7 +169,6 @@ export interface FakeApiOptions {
   detail?: SignalView | (() => Promise<SignalView>);
   meta?: MetaResponse | (() => Promise<MetaResponse>);
   candles?: CandlesResponse | (() => Promise<CandlesResponse>);
-  registerDevice?: ApiClient['registerDevice'];
 }
 
 /** Клиент с записываемыми вызовами — чтобы проверять, что UI просит именно то, что нужно. */
@@ -244,12 +202,6 @@ export function makeFakeApi(options: FakeApiOptions = {}) {
       if (typeof c === 'function') return c();
       return c ?? makeCandles({ exchangeSymbol: params.symbol });
     },
-    registerDevice: options.registerDevice ?? (async () => ({
-      ok: true,
-      registered: true,
-      pushConfigured: false,
-      note: 'push на сервере не настроен',
-    })),
   };
   return { api, calls };
 }
@@ -263,7 +215,6 @@ export function failingApi(kind: 'network' | 'timeout' | 'http' = 'network') {
     async getSignal() { throw new ApiError(kind, message, kind === 'http' ? 503 : null); },
     async getMeta() { throw new ApiError(kind, message, kind === 'http' ? 503 : null); },
     async getCandles() { throw new ApiError(kind, message, kind === 'http' ? 503 : null); },
-    async registerDevice() { throw new ApiError(kind, message, kind === 'http' ? 503 : null); },
   };
   return { api, message };
 }

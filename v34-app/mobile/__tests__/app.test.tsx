@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../App';
 import { makeCandles, makeList, makeMeta, makeSignal } from './support/fixtures';
 
@@ -25,9 +25,6 @@ function installFetchMock() {
     if (u.includes('/api/v1/meta')) {
       return { ok: true, status: 200, json: async () => makeMeta() } as unknown as Response;
     }
-    if (u.includes('/api/v1/devices')) {
-      return { ok: true, status: 200, json: async () => ({ ok: true, registered: true, pushConfigured: false, note: null }) } as unknown as Response;
-    }
     return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) } as unknown as Response;
   });
   const original = global.fetch;
@@ -38,7 +35,12 @@ function installFetchMock() {
 
 describe('корневое приложение', () => {
   let restore: () => void;
-  beforeEach(() => { restore = installFetchMock().restore; });
+  let calls: string[];
+  beforeEach(() => {
+    const installed = installFetchMock();
+    calls = installed.calls;
+    restore = installed.restore;
+  });
   afterEach(() => { restore(); jest.clearAllMocks(); });
 
   it('открывает пары, ленту, деталь и вкладку «О приложении»', async () => {
@@ -60,21 +62,18 @@ describe('корневое приложение', () => {
 
     await fireEvent.press(screen.getByTestId('tab-about'));
     await screen.findByTestId('about-ready');
-    expect(screen.getByText('CRYPTORA · 3.4')).toBeTruthy();
+    expect(screen.getByText(/CRYPTORA · V/)).toBeTruthy();
     expect(screen.getByText(/Binance/)).toBeTruthy();
   });
 
-  it('push-регистрация не ломает приложение и отражается на вкладке «О приложении»', async () => {
+  it('push остаётся выключенным и приложение не обращается к endpoint регистрации устройства', async () => {
     await render(<App />);
     await screen.findByTestId('market-flatlist');
     await fireEvent.press(screen.getByTestId('tab-about'));
     await screen.findByTestId('about-ready');
 
-    // Статус push определяется один раз при старте: «не проверялось» должно исчезнуть.
-    await waitFor(() => {
-      expect(screen.queryByText('не проверялось')).toBeNull();
-    });
-    // Сервер сказал, что push не настроен — интерфейс не должен утверждать обратное.
-    expect(screen.getAllByText(/не настроен/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('отключено')).toBeTruthy();
+    expect(screen.getByText(/не запрашивает разрешение Android и не отправляет токен устройства/)).toBeTruthy();
+    expect(calls.some((url) => url.includes('/api/v1/devices'))).toBe(false);
   });
 });

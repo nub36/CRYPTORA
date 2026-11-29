@@ -21,18 +21,14 @@ type State =
   | { phase: 'error'; message: string };
 
 const PUSH_STATUS_LABELS: Record<PushStatus['status'], string> = {
-  registered: 'зарегистрировано',
-  denied: 'запрещено пользователем',
-  unavailable: 'недоступно',
-  error: 'ошибка',
   disabled: 'отключено',
 };
 
 const DATA_STATUS_LABELS: Record<MetaResponse['engine']['dataStatus'], string> = {
-  fresh: 'свежие',
-  stale: 'устаревшие',
-  error: 'ошибка данных',
-  unknown: 'сканов ещё не было',
+  fresh: 'последний скан актуален',
+  stale: 'последний скан устарел',
+  error: 'ошибка последнего скана',
+  unknown: 'нет подтверждённого актуального скана',
 };
 
 export function AboutScreen({ api, apiBaseUrl, appVersion, pushStatus }: AboutScreenProps) {
@@ -56,7 +52,7 @@ export function AboutScreen({ api, apiBaseUrl, appVersion, pushStatus }: AboutSc
       <ScreenState
         mode="error"
         title="Сведения недоступны"
-        message={`${state.message}. Приложение показывает только то, что сообщил сервер, и ничего не придумывает.`}
+        message={`${state.message}. Приложение показывает только то, что сообщил основной backend CRYPTORA.`}
         actionLabel="Повторить"
         onAction={() => { void load(); }}
         testID="about-error"
@@ -66,105 +62,67 @@ export function AboutScreen({ api, apiBaseUrl, appVersion, pushStatus }: AboutSc
 
   const m = state.meta;
   const st = m.strategy;
-  const lastScan = m.engine.lastScan;
-  const devices = m.push.devices;
+  const scanner = m.engine;
+  const devicePushStatus = pushStatus ? PUSH_STATUS_LABELS[pushStatus.status] : 'отключено в этой сборке';
+  const scannerStatus = !scanner.enabled ? 'выключен' : scanner.status === 'ERROR' ? 'ошибка' : 'включён';
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} testID="about-ready">
       <View style={styles.hero}>
-        <Text style={styles.title}>CRYPTORA · {st.version}</Text>
+        <Text style={styles.title}>CRYPTORA · V{st.version}</Text>
         <Text style={styles.subtitle}>{st.nameRu}</Text>
         <Text style={styles.mono}>{st.id}</Text>
         <View style={styles.badgeRow}>
           <Badge label={st.badgeLabel || st.badge} tone="warn" />
           <Badge label={`API ${m.apiVersion}`} tone="neutral" />
-          <Badge label={`сборка ${m.serverVersion}`} tone="neutral" />
+          <Badge label={`сервер ${m.serverVersion}`} tone="neutral" />
         </View>
       </View>
 
-      <Text style={styles.warning}>{st.researchNote}</Text>
+      {st.badge === 'DERIVED_NO_BACKTEST' ? (
+        <Text style={styles.warning}>
+          V3.4 — производная от V3.3; отдельного бэктеста V3.4 нет. Метка статуса не означает проверенную доходность.
+        </Text>
+      ) : null}
 
-      <Card title="Логика стратегии">
-        <Paragraph text={st.description.short} />
-        <Row label="Исполнение / контекст" value={`${st.timeframes.exec} / ${st.timeframes.context}`} />
-        <Row label="Прогрев" value={`${st.warmupBars} баров`} />
-        <Row label="Свечей за запрос" value={`${st.candleLimits['4h']} · 4h, ${st.candleLimits['1h']} · 1h`} />
-        <Row label="Скан" value={`каждые ${m.engine.scanIntervalMs / 1000} с`} />
-        <Row label="Коридор входа" value={st.description.entry} />
-        <Row label="Стоп" value={st.description.stop} />
-        <Row label="Цели" value={st.description.targets} />
-        <Row label="Выход" value={st.exitRule} />
+      <Card title="Источник данных приложения">
+        <Row label="Backend" value={apiBaseUrl} />
+        <Row label="Источник сигналов" value="Основной CRYPTORA backend · PostgreSQL" />
+        <Row label="Источник свечей" value={`${m.marketData.exchange} ${m.marketData.venue} · через серверный шлюз`} />
+        <Row label="Доступ" value={m.marketData.readOnly ? 'только чтение' : 'проверьте конфигурацию'} />
+        <Row label="Торговые ключи" value={m.marketData.apiKeysRequired ? 'требуются' : 'не используются'} />
+        <Row label="Выставление ордеров" value={m.marketData.orderPlacement ? 'доступно' : 'не реализовано'} />
       </Card>
 
-      <Card title="Гейты качества V3.4">
-        <Row label="Коридор входа" value={`±${st.entryZoneHalfWidthAtr.toFixed(2)} ATR (0.10 V3.3 + ${st.qualityGates.entryZoneAtrPad} V3.4)`} />
-        <Row label="TP1 минимум" value={`${st.qualityGates.tp1MinR} R`} />
-        <Row label="TP2 минимум" value={`${st.qualityGates.tp2MinR} R`} />
-      </Card>
-
-      <Card title="Инструменты">
-        <Row label="Вселенная" value={m.universe.symbols.join(', ')} />
+      <Card title="Каноническая конфигурация V3.4">
+        <Row label="Пары сервера" value={m.universe.pairs.map((pair) => pair.symbol).join(', ') || 'сервер не сообщил пары'} />
+        <Row label="Исполнение / контекст" value={`${st.timeframes.exec} / ${st.timeframes.context.join(', ') || 'нет'}`} />
+        <Row label="Интервал сканера" value={`${scanner.scanIntervalSeconds} с`} />
         <Row label="Котировка" value={m.universe.quote} />
       </Card>
 
-      <Card title="Данные рынка">
-        <Row label="Источник" value={`${m.marketData.exchange} · ${m.marketData.venue}`} />
-        <Row label="Адрес" value={m.marketData.baseUrl} />
-        <Row label="Идентификатор" value={m.marketData.id} />
-        <Row label="Только чтение" value={m.marketData.readOnly ? 'да' : 'нет'} />
-        <Row label="Ключи API" value={m.marketData.apiKeysRequired ? 'требуются' : 'не требуются'} />
-        <Row label="Выставление ордеров" value={m.marketData.orderPlacement ? 'ДА' : 'нет'} />
-        <Row label="Модель комиссий" value={`${m.marketData.feeVenueAssumed} (2/5 bps)`} />
+      <Card title="Состояние единственного серверного сканера">
+        <Row label="Состояние" value={scannerStatus} />
+        <Row label="Данные" value={DATA_STATUS_LABELS[scanner.dataStatus]} />
+        <Row label="Последний скан" value={formatUtc(scanner.lastScanAt)} />
+        <Row label="Последний сигнал" value={formatUtc(scanner.lastSignalAt)} />
+        {scanner.staleReason ? <Row label="Примечание" value={scanner.staleReason} /> : null}
+        {scanner.hasError ? <Text style={styles.hint}>Подробности ошибки не передаются мобильному клиенту.</Text> : null}
+        <Text style={styles.hint}>
+          Приложение читает сигналы основного CRYPTORA backend. Второй независимый V3.4 scanner на телефоне или отдельном сервисе не запускается.
+        </Text>
       </Card>
 
-      <Card title="Состояние сканирования">
-        <Row label="Статус данных" value={DATA_STATUS_LABELS[m.engine.dataStatus]} />
-        {m.engine.staleReason ? <Row label="Причина" value={m.engine.staleReason} /> : null}
-        <Row label="Последний скан" value={formatUtc(m.engine.lastScanAt)} />
-        <Row label="Последний успешный" value={formatUtc(m.engine.lastSuccessfulScanAt)} />
-        {lastScan ? (
-          <>
-            <Row label="Результат скана" value={`${lastScan.status} · ${lastScan.symbolsOk}/${lastScan.symbolsTotal} символов`} />
-            <Row label="Новых сигналов" value={String(lastScan.signalsNew)} />
-            {lastScan.error ? <Row label="Ошибка скана" value={lastScan.error} /> : null}
-          </>
-        ) : null}
-        {m.engine.perSymbol.map((s) => (
-          <View key={s.symbol} style={styles.symbolRow}>
-            <Text style={styles.symbolName}>{s.symbol}</Text>
-            <Text style={[styles.symbolValue, s.dataError ? styles.symbolError : null]} numberOfLines={2}>
-              {s.dataError
-                ? `ошибка: ${s.dataError}`
-                : `1h: ${s.closedBars['1h']} · 4h: ${s.closedBars['4h']} · пробелов: ${s.gaps1h}`}
-            </Text>
-          </View>
-        ))}
+      <Card title="Push-уведомления">
+        <Row label="На устройстве" value={devicePushStatus} />
+        <Row label="На сервере" value={m.push.configured ? 'настроены' : 'отключены'} />
+        <Row label="Причина" value={m.push.reason ?? 'Push не настроены'} />
+        <Text style={styles.hint}>
+          Приложение не запрашивает разрешение Android и не отправляет токен устройства: FCM-интеграция основного backend не включена.
+        </Text>
       </Card>
 
-      <Card title="Уведомления">
-        <Row label="Состояние на устройстве" value={pushStatus ? PUSH_STATUS_LABELS[pushStatus.status] : 'не проверялось'} />
-        <Row label="Детали" value={pushStatus ? pushStatus.message : 'проверка не выполнялась'} />
-        <Row label="Push на сервере" value={m.push.configured ? 'настроен' : `не настроен${m.push.missing.length ? ` (нет: ${m.push.missing.join(', ')})` : ''}`} />
-        {m.push.reason ? <Row label="Причина" value={m.push.reason} /> : null}
-        {devices ? <Row label="Устройств" value={`${devices.enabled} активных из ${devices.total}`} /> : null}
-        {!m.push.configured ? (
-          <Text style={styles.hint}>
-            Чтобы уведомления действительно приходили, нужны: Firebase-проект, файл
-            google-services.json в сборке Android и ключ сервисного аккаунта FCM в окружении
-            сервера (вне Git). Без них приложение честно показывает, что push не настроен.
-          </Text>
-        ) : null}
-      </Card>
-
-      <Card title="Ограничения">
-        {st.description.limitations.map((line) => (
-          <Text key={line} style={styles.hint}>• {line}</Text>
-        ))}
-        <Text style={styles.hint}>{st.description.riskNote}</Text>
-      </Card>
-
-      <Card title="Сервер и приложение">
-        <Row label="API" value={apiBaseUrl} />
+      <Card title="Версии">
         <Row label="Версия сервера" value={m.serverVersion} />
         <Row label="Минимальная версия приложения" value={m.minAppVersion} />
         <Row label="Версия приложения" value={appVersion} />
@@ -173,9 +131,7 @@ export function AboutScreen({ api, apiBaseUrl, appVersion, pushStatus }: AboutSc
 
       <Text style={styles.footer}>{m.disclaimer}</Text>
       <Text style={styles.footer}>
-        Приложение отображает только подтверждённые сервером значения: уровни, статус, события
-        TP1/TP2, безубыток и действующий стоп. Оно не считает стратегию на телефоне, не выставляет
-        ордера и не подключается к торговому счёту.
+        Приложение отображает только серверные уровни, статусы и события. Оно не считает стратегию на телефоне, не исполняет сделки и не подключается к торговому счёту.
       </Text>
     </ScrollView>
   );
@@ -197,10 +153,6 @@ function Row({ label, value }: { label: string; value: string }) {
       <Text style={styles.rowValue} numberOfLines={4}>{value}</Text>
     </View>
   );
-}
-
-function Paragraph({ text }: { text: string }) {
-  return <Text style={styles.paragraph}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -234,11 +186,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, alignItems: 'flex-start' },
   rowLabel: { color: colors.muted, fontSize: 13, flexShrink: 1, maxWidth: '42%' },
   rowValue: { color: colors.text, fontSize: 13, fontWeight: '600', textAlign: 'right', flexShrink: 1 },
-  paragraph: { color: colors.text, fontSize: 13, lineHeight: 19 },
-  symbolRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
-  symbolName: { color: colors.text, fontSize: 12, fontWeight: '600' },
-  symbolValue: { color: colors.muted, fontSize: 12, textAlign: 'right', flexShrink: 1 },
-  symbolError: { color: colors.danger },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   footer: { color: colors.muted, fontSize: 11, lineHeight: 16 },
 });

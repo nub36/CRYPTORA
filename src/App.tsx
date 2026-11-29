@@ -30,6 +30,7 @@ const CalendarPage = React.lazy(() => import('@/pages/CalendarPage').then(m => (
 const EcosystemPage = React.lazy(() => import('@/pages/EcosystemPage').then(m => ({ default: m.EcosystemPage })));
 const PortfolioRiskPage = React.lazy(() => import('@/pages/PortfolioRiskPage').then(m => ({ default: m.PortfolioRiskPage })));
 const ArticlesPage = React.lazy(() => import('@/pages/ArticlesPage').then(m => ({ default: m.ArticlesPage })));
+const AppPage = React.lazy(() => import('@/pages/AppPage').then(m => ({ default: m.AppPage })));
 const NewsPage = React.lazy(() => import('@/pages/NewsPage').then(m => ({ default: m.NewsPage })));
 const NotFoundPage = React.lazy(() => import('@/pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 const LoginPage = React.lazy(() => import('@/pages/LoginPage').then(m => ({ default: m.LoginPage })));
@@ -75,6 +76,7 @@ export const App: React.FC = () => {
             <Route path="/ecosystem" element={<EcosystemPage />} />
             <Route path="/portfolio" element={<PortfolioRiskPage />} />
             <Route path="/articles" element={<ArticlesPage />} />
+            <Route path="/app" element={<AppPage />} />
             <Route path="/news" element={<NewsPage />} />
             <Route path="/articles/:slug" element={<ArticlesPage />} />
             <Route path="/login" element={<LoginPage />} />

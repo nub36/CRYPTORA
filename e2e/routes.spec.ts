@@ -21,6 +21,7 @@ const ROUTES = [
   '/ecosystem',
   '/portfolio',
   '/articles',
+  '/app',
   '/news',
 ];
 

@@ -7,8 +7,8 @@
  *   • переключать «Пары» / «Сигналы» / «О приложении» без навигационной
  *     библиотеки (меньше зависимостей — меньше поверхность отказа);
  *   • открывать детальный экран и закрывать его аппаратной кнопкой «назад»;
- *   • один раз при старте попытаться настроить push и показать фактический
- *     результат, а не «всё хорошо».
+ *   • не запрашивать разрешение и не отправлять push-токен: у основного
+ *     backend нет FCM API.
  *
  * Никакой логики стратегии здесь нет и быть не может.
  */
@@ -55,14 +55,12 @@ export default function App() {
   const api = 'api' in client ? client.api : null;
 
   React.useEffect(() => {
-    if (!api) return;
     let alive = true;
-    void (async () => {
-      const status = await setupPushNotifications({ client: api, enabled: Platform.OS === 'android' });
+    void setupPushNotifications().then((status) => {
       if (alive) setPushStatus(status);
-    })();
+    });
     return () => { alive = false; };
-  }, [api]);
+  }, []);
 
   React.useEffect(() => {
     if (!openSignalId) return undefined;

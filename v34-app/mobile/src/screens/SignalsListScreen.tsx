@@ -68,9 +68,13 @@ export function SignalsListScreen({ api, onOpenSignal, pollMs = 60_000 }: Signal
           mode="empty"
           title="Сигналов пока нет"
           message={
-            data
-              ? `Сервер проверил рынок и не нашёл сетапов под фильтром. Данные на ${formatUtc(data.asOf)}.`
-              : 'Сервер вернул пустой список.'
+            !data?.scannerEnabled
+              ? 'Основной серверный сканер V3.4 выключен; список содержит только ранее сохранённые сигналы.'
+              : data?.stale
+                ? `Последний статус сканера устарел. Пустой список не означает, что новые сетапы отсутствуют. Данные на ${formatUtc(data.asOf)}.`
+                : data
+                  ? `Основной сервер не сохранил сигналов под фильтром. Данные на ${formatUtc(data.asOf)}.`
+                  : 'Сервер вернул пустой список.'
           }
           actionLabel="Обновить"
           onAction={() => { void refresh(); }}

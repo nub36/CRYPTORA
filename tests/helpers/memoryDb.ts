@@ -462,6 +462,24 @@ export class MemoryDb {
       return { rows: [], rowCount: before - this.sessions.length };
     }
 
+    /* ── public strategy state used by the read-only mobile adapter ─── */
+    if (/^SELECT \* FROM strategy_settings$/i.test(sql)) {
+      // An empty settings table is the fail-safe fixture: catalog strategies
+      // stay disabled and the service supplies their documented defaults.
+      return { rows: [], rowCount: 0 };
+    }
+    if (/^SELECT strategy_id, COUNT\(\*\)::int AS n FROM signals WHERE status = ANY\(\$1\) GROUP BY strategy_id$/i.test(sql)) {
+      return { rows: [], rowCount: 0 };
+    }
+
+    /* ── empty signals reads used by public API smoke tests ──────────── */
+    if (/^SELECT \* FROM signals(?:\s|$)/i.test(sql)) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (/^SELECT COUNT\(\*\)::int AS n FROM signals(?:\s|$)/i.test(sql)) {
+      return { rows: [{ n: 0 }], rowCount: 1 };
+    }
+
     /* ── admin dashboard: user aggregate ────────────────────────────── */
     if (/COUNT\(\*\)::int AS total, COUNT\(\*\) FILTER/i.test(sql)) {
       return {

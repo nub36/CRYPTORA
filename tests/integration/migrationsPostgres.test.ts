@@ -166,6 +166,33 @@ describe('006_strategy_settings на реальном PostgreSQL', () => {
     expect(rows.every((r: any) => r.enabled === false)).toBe(true);
   });
 
+  run('020 задаёт шесть V3.4 пар только при NULL и сохраняет явный override', async () => {
+    const strategyId = 'V3_4_HTF_ZONE_MITIGATION_QUALITY';
+    const expected = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT'];
+    const first = (await q('SELECT symbols, enabled FROM strategy_settings WHERE strategy_id = $1', [strategyId]))[0];
+    expect(first.symbols).toEqual(expected);
+    expect(first.enabled).toBe(false);
+
+    const journalEntry = await q('SELECT version FROM schema_migrations WHERE version = $1', ['020_v34_canonical_scan_universe']);
+    expect(journalEntry).toHaveLength(1);
+    const signalCountBefore = (await q('SELECT count(*)::int AS n FROM signals'))[0].n;
+    expect(signalCountBefore).toBe(0);
+
+    const explicit = ['ETHUSDT', 'SOLUSDT'];
+    await client.query('UPDATE strategy_settings SET symbols = $1::jsonb WHERE strategy_id = $2', [JSON.stringify(explicit), strategyId]);
+    const migration = fs.readFileSync(path.join(ROOT, 'server/db/migrations/020_v34_canonical_scan_universe.sql'), 'utf8');
+    await client.query(migration);
+    const preserved = (await q('SELECT symbols FROM strategy_settings WHERE strategy_id = $1', [strategyId]))[0];
+    expect(preserved.symbols).toEqual(explicit);
+    expect((await q('SELECT count(*)::int AS n FROM signals'))[0].n).toBe(signalCountBefore);
+
+    await client.query('UPDATE strategy_settings SET symbols = NULL WHERE strategy_id = $1', [strategyId]);
+    await client.query(migration);
+    const repinned = (await q('SELECT symbols FROM strategy_settings WHERE strategy_id = $1', [strategyId]))[0];
+    expect(repinned.symbols).toEqual(expected);
+    expect((await q('SELECT count(*)::int AS n FROM signals'))[0].n).toBe(signalCountBefore);
+  });
+
   run('ни одна строка не имеет last_scan_at — сканирования ещё не было', async () => {
     const rows = await q('SELECT last_scan_at, last_signal_at FROM strategy_settings');
     expect(rows.every((r: any) => r.last_scan_at === null && r.last_signal_at === null)).toBe(true);

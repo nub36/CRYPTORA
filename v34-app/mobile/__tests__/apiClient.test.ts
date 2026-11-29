@@ -183,19 +183,4 @@ describe('api client', () => {
     await expect(client.getCandles({ symbol: 'BTCUSDT' })).rejects.toMatchObject({ kind: 'network' });
   });
 
-  it('регистрация устройства отправляет токен и платформу POST-ом', async () => {
-    let seen: { method?: string; body?: unknown; url?: string } = {};
-    const client = createApiClient({
-      baseUrl: 'https://signals.test.local',
-      fetchImpl: (async (url: string, init?: RequestInit) => {
-        seen = { method: init?.method, body: JSON.parse(String(init?.body)), url };
-        return jsonResponse({ ok: true, registered: true, pushConfigured: false, note: null });
-      }) as unknown as typeof fetch,
-    });
-    const res = await client.registerDevice('fcm-token', 'android');
-    expect(seen.url).toBe('https://signals.test.local/api/v1/devices');
-    expect(seen.method).toBe('POST');
-    expect(seen.body).toEqual({ token: 'fcm-token', platform: 'android' });
-    expect(res.pushConfigured ?? false).toBe(false);
-  });
 });
