@@ -5,18 +5,18 @@
 import { z } from 'zod';
 
 export declare const registerSchema: z.ZodObject<{
-  email: z.ZodEffects<z.ZodString, string, string>;
-  displayName: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+  email: z.ZodType<string>;
+  displayName: z.ZodOptional<z.ZodString>;
   password: z.ZodString;
 }>;
 
 export declare const loginSchema: z.ZodObject<{
-  email: z.ZodEffects<z.ZodString, string, string>;
+  email: z.ZodType<string>;
   password: z.ZodString;
 }>;
 
 export declare const updateProfileSchema: z.ZodObject<{
-  displayName: z.ZodEffects<z.ZodString, string, string>;
+  displayName: z.ZodString;
 }>;
 
 export declare const blockUserSchema: z.ZodObject<{
@@ -28,10 +28,10 @@ export declare const verifyEmailSchema: z.ZodObject<{
 }>;
 
 export declare const resendSchema: z.ZodObject<{
-  email: z.ZodEffects<z.ZodString, string, string>;
+  email: z.ZodType<string>;
 }>;
 
 export declare const verifyCodeSchema: z.ZodObject<{
-  email: z.ZodEffects<z.ZodString, string, string>;
+  email: z.ZodType<string>;
   code: z.ZodString;
 }>;

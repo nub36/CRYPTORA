@@ -97,7 +97,7 @@ export class BinanceSpotAdapter {
     try {
       return schema.parse(json);
     } catch (err: any) {
-      throw new AdapterValidationError('binance', err.errors ?? err.message);
+      throw new AdapterValidationError('binance', err.issues ?? err.errors ?? err.message);
     }
   }
 
