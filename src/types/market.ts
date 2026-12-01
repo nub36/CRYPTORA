@@ -310,7 +310,7 @@ export const RadarEventSchema = z.object({
   observation: z.string(),
   isDemo: z.boolean().default(true),
   provenance: DataProvenanceSchema.optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type RadarEvent = z.infer<typeof RadarEventSchema>;

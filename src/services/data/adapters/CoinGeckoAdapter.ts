@@ -19,13 +19,13 @@ import { AdapterNetworkError, AdapterValidationError, AdapterRateLimitError } fr
 // --- Zod schemas for runtime validation ---
 
 const CoinGeckoGlobalDataSchema = z.object({
-  total_market_cap: z.record(z.number()).optional(),
+  total_market_cap: z.record(z.string(), z.number()).optional(),
   market_cap_change_percentage_24h_usd: z.number().optional(),
   active_cryptocurrencies: z.number().optional(),
   markets: z.number().optional(),
   updated_at: z.number().optional(),
   /** Market cap percentage by coin: { btc: 54.3, eth: 17.2, ... } */
-  market_cap_percentage: z.record(z.number()).optional(),
+  market_cap_percentage: z.record(z.string(), z.number()).optional(),
 });
 
 const CoinGeckoGlobalResponseSchema = z.object({
@@ -33,11 +33,11 @@ const CoinGeckoGlobalResponseSchema = z.object({
 });
 
 const CoinGeckoCoinMarketDataSchema = z.object({
-  ath: z.record(z.number().nullable()).optional(),
-  ath_date: z.record(z.string().nullable()).optional(),
-  atl: z.record(z.number().nullable()).optional(),
-  atl_date: z.record(z.string().nullable()).optional(),
-  market_cap: z.record(z.number().nullable()).optional(),
+  ath: z.record(z.string(), z.number().nullable()).optional(),
+  ath_date: z.record(z.string(), z.string().nullable()).optional(),
+  atl: z.record(z.string(), z.number().nullable()).optional(),
+  atl_date: z.record(z.string(), z.string().nullable()).optional(),
+  market_cap: z.record(z.string(), z.number().nullable()).optional(),
   circulating_supply: z.number().nullable().optional(),
   total_supply: z.number().nullable().optional(),
   max_supply: z.number().nullable().optional(),

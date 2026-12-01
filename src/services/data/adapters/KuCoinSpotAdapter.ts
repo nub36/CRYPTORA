@@ -98,7 +98,7 @@ export class KuCoinSpotAdapter {
     try {
       return schema.parse(json);
     } catch (err: any) {
-      throw new AdapterValidationError('kucoin', (err as any).errors ?? (err as any).message);
+      throw new AdapterValidationError('kucoin', (err as any).issues ?? (err as any).errors ?? (err as any).message);
     }
   }
 
