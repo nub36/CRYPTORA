@@ -29,6 +29,8 @@ import { useSignals } from '../hooks/useSignals';
 import { formatUtc } from '../format';
 import { colors, radius, spacing } from '../theme';
 
+const V34_STRATEGY_ID = 'V3_4_HTF_ZONE_MITIGATION_QUALITY';
+
 export interface MarketScreenProps {
   api: ApiClient;
   onOpenSignal: (id: string) => void;
@@ -149,7 +151,11 @@ interface PairMarketProps {
 
 function PairMarket({ api, meta, pairs, pair, onSelect, onOpenSignal, pollMs }: PairMarketProps) {
   const candles = useCandles(api, { symbol: pair.exchangeSymbol, interval: '1h', limit: 120, pollMs });
-  const signals = useSignals(api, { params: { limit: 50, symbol: pair.exchangeSymbol }, pollMs });
+  const signals = useSignals(api, {
+    // Pair screen remains V3.4-specific; the global Signals tab is the full site feed.
+    params: { limit: 50, symbol: pair.exchangeSymbol, strategy: V34_STRATEGY_ID },
+    pollMs,
+  });
   const items: SignalView[] = signals.data?.items ?? [];
   const overlay = React.useMemo(() => chartOverlayForLatestSignal(items), [items]);
   const exchange = meta?.marketData?.exchange ?? 'биржа';

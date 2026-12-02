@@ -17,7 +17,7 @@ describe('экран списка сигналов', () => {
     expect(screen.getByText('BTC/USDT')).toBeTruthy();
     expect(screen.getByText('В позиции')).toBeTruthy();
     // Первый запрос — только открытые сигналы, лимит 50.
-    expect(calls.list[0]).toEqual({ limit: 50, status: ['ACTIVE', 'FILLED'] });
+    expect(calls.list[0]).toEqual({ limit: 50, open: true });
   });
 
   it('пустой список — это «нет сетапов», а не ошибка', async () => {
@@ -25,14 +25,14 @@ describe('экран списка сигналов', () => {
     await render(<SignalsListScreen api={api} onOpenSignal={jest.fn()} pollMs={0} />);
     await screen.findByTestId('list-empty');
     expect(screen.getByText('Сигналов пока нет')).toBeTruthy();
-    expect(screen.getByText(/Основной сервер не сохранил сигналов/)).toBeTruthy();
+    expect(screen.getByText(/В общей серверной ленте нет сохранённых сигналов/)).toBeTruthy();
   });
 
   it('пустой список при выключенном основном scanner честно объясняет, почему новых сигналов нет', async () => {
-    const { api } = makeFakeApi({ signals: makeList([], { scannerEnabled: false }) });
+    const { api } = makeFakeApi({ signals: makeList([], { scannerEnabled: false, producerEnabled: false, enabledStrategyIds: [] }) });
     await render(<SignalsListScreen api={api} onOpenSignal={jest.fn()} pollMs={0} />);
     await screen.findByTestId('list-empty');
-    expect(screen.getByText(/Основной серверный сканер V3\.4 выключен/)).toBeTruthy();
+    expect(screen.getByText(/не включена ни одна стратегия-производитель/)).toBeTruthy();
   });
 
   it('сетевая ошибка отличается от пустого списка и позволяет повторить', async () => {

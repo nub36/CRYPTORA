@@ -111,6 +111,9 @@ export function activeStopLabel(signal: SignalView): string {
   if (signal.progress.currentStop !== null) {
     return `${formatPrice(signal.progress.currentStop)} (безубыток)`;
   }
+  if (signal.status === 'FILLED' && signal.execution?.stopLoss !== null && signal.execution?.stopLoss !== undefined) {
+    return `${formatPrice(signal.execution.stopLoss)} (после исполнения)`;
+  }
   if (signal.status === 'FILLED' && signal.initialStopLoss !== null) {
     return `${formatPrice(signal.initialStopLoss)} (первоначальный)`;
   }

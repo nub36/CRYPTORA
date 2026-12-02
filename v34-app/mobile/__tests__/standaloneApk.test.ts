@@ -180,21 +180,25 @@ describe('конфигурация standalone-сборки', () => {
     expect(appConfig).toContain('versionCode: 2');
   });
 
-  it('адрес сервера не зашит в код — только из окружения сборки', () => {
+  it('использует production HTTPS URL по умолчанию с безопасным URL override', () => {
+    expect(appConfig).toContain('https://cryptonic.online');
     expect(appConfig).toContain('process.env.EXPO_PUBLIC_API_BASE_URL');
-    expect(appConfig).not.toMatch(/https?:\/\/[a-z0-9.-]+\.(fi|com|org|net)/i);
-    expect(appConfig).toContain("apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || ''");
+    expect(appConfig).toContain("configured || PRODUCTION_API_BASE_URL");
+    expect(appConfig).toContain('process.env.CRYPTORA_RELEASE_BUILD === \'1\'');
+    expect(appConfig).toContain("parsed.protocol !== 'https:'");
+    expect(appConfig).toContain('isPrivateIpv4(host)');
+    expect(workflow).toContain("vars.V34_API_BASE_URL || 'https://cryptonic.online'");
   });
 
   it('APK собирается только вручную после подтверждения HTTPS backend и проверки API-контракта', () => {
     expect(workflow).toContain('workflow_dispatch:');
     expect(workflow).toContain('inputs.backend_url_verified == true');
-    expect(workflow).toContain('vars.V34_API_BASE_URL !=');
     expect(workflow).toContain('https:');
     expect(workflow).toContain('/api/v1/meta');
-    expect(workflow).toContain('primary-v34-readonly/1');
-    expect(workflow).toContain('meta?.engine?.enabled !== false');
-    expect(workflow).toContain("meta?.strategy?.id !== 'V3_4_HTF_ZONE_MITIGATION_QUALITY'");
+    expect(workflow).toContain('primary-v34-readonly/2');
+    expect(workflow).toContain('/api/signals?limit=20');
+    expect(workflow).toContain('/api/v1/signals?limit=20');
+    expect(workflow).toContain('Website and mobile feed IDs/status/strategy do not match');
   });
 
   it('CI собирает release (bundle внутри), а не debug', () => {

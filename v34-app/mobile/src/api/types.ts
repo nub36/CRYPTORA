@@ -53,9 +53,11 @@ export type SignalStatus =
   | 'ACTIVE' | 'FILLED' | 'TARGET_REACHED' | 'INVALIDATED'
   | 'CLOSED' | 'EXPIRED' | 'CANCELLED' | 'UNRESOLVED';
 
+export type SignalProvenanceStatus = 'VERIFIED' | 'MISMATCH' | 'UNKNOWN';
+
 export interface SignalView {
   id: string;
-  strategy: { id: string; version: string; name: string };
+  strategy: { id: string; version: string | null; name: string };
   symbol: string;
   exchangeSymbol: string;
   direction: SignalDirection;
@@ -64,6 +66,8 @@ export interface SignalView {
   publishedAt: string;
   entryZone: { low: number; high: number } | null;
   entry: { price: number; at: string | null } | null;
+  /** Отдельные эффективные уровни после входа; null = сервер их не прислал. */
+  execution: { stopLoss: number | null; targets: SignalTarget[] | null } | null;
   /** null = серверного стопа нет. НЕ равно цене входа. */
   initialStopLoss: number | null;
   targets: SignalTarget[];
@@ -73,6 +77,8 @@ export interface SignalView {
   outcome: SignalOutcomeView | null;
   progress: SignalProgress;
   events: SignalEventView[];
+  /** Статус происхождения из той же строки signals, что и на сайте. */
+  provenanceStatus: SignalProvenanceStatus;
   dataSource: { exchange: string; isFallback: boolean } | null;
   stale: boolean;
   staleReason: string | null;
@@ -120,7 +126,10 @@ export interface SignalsListResponse {
   asOf: string;
   stale: boolean;
   staleReason: string | null;
+  /** Совместимое имя; отражает стратегию-производитель в текущей области фильтра. */
   scannerEnabled: boolean;
+  producerEnabled: boolean;
+  enabledStrategyIds: string[];
   source: 'primary-server';
 }
 

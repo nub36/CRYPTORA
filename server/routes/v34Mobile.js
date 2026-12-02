@@ -8,8 +8,8 @@
  * in production.
  */
 import { Router } from 'express';
-import { getStrategy } from '../services/strategyCatalog.js';
-import { getStrategyState } from '../services/strategySettings.js';
+import { getStrategy, isKnownStrategyId } from '../services/strategyCatalog.js';
+import { getStrategyState, listStrategyStates } from '../services/strategySettings.js';
 import {
   listSignals,
   countSignals,
@@ -19,6 +19,7 @@ import {
   OPEN_SIGNAL_STATUSES,
   CLOSED_SIGNAL_STATUSES,
   MAX_SIGNALS_LIMIT,
+  MAX_SIGNALS_OFFSET,
 } from '../services/signalRepository.js';
 import { requestMarketData } from '../services/marketDataGateway.js';
 import { readPackageVersion } from '../services/health/version.js';
@@ -57,9 +58,14 @@ function pairName(exchangeSymbol) {
 function normalizePairSymbol(raw) {
   if (typeof raw !== 'string') return null;
   const value = raw.trim().toUpperCase();
-  if (/^[A-Z0-9]{1,20}\/USDT$/.test(value)) return value;
-  if (/^[A-Z0-9]{1,20}USDT$/.test(value)) return pairName(value);
-  return null;
+  if (value.length === 0 || value.length > 32 || !/^[A-Z0-9/]+$/.test(value)) return null;
+  if (value.includes('/')) {
+    return /^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/.test(value) ? value : null;
+  }
+  // Match the public /api/signals normalization: a base symbol maps to USDT,
+  // while an already concatenated USDT exchange symbol is split as a pair.
+  if (value.endsWith('USDT') && value.length > 4) return `${value.slice(0, -4)}/USDT`;
+  return /^[A-Z0-9]{2,20}$/.test(value) ? `${value}/USDT` : null;
 }
 
 function parseBoundedInteger(raw, { min, max, fallback }) {
@@ -118,7 +124,7 @@ function getMetaPayload(state, nowMs = Date.now()) {
   const symbols = getAllowedSymbols(state);
   const scanner = getScannerSnapshot(state, nowMs);
   return {
-    apiVersion: 'primary-v34-readonly/1',
+    apiVersion: 'primary-v34-readonly/2',
     serverVersion: readPackageVersion(),
     minAppVersion: '0.2.0',
     serverTime: new Date(nowMs).toISOString(),
@@ -191,7 +197,9 @@ function toMobileSignal(signal, scanner, nowMs = Date.now()) {
   const fillPrice = typeof signal.fillPrice === 'number' && Number.isFinite(signal.fillPrice)
     ? signal.fillPrice
     : null;
-  const targetPrices = Array.isArray(signal.targets) && signal.targets.length > 0
+  // Как и сайт, пустой массив `targets` — явное «целей нет»; legacy tp1/tp2
+  // используются только для старых строк, где массива вообще нет (null).
+  const targetPrices = Array.isArray(signal.targets)
     ? signal.targets.filter((price) => typeof price === 'number' && Number.isFinite(price))
     : [signal.tp1, signal.tp2].filter((price) => typeof price === 'number' && Number.isFinite(price));
   const closedAt = isoOrNull(signal.closedAt);
@@ -202,18 +210,34 @@ function toMobileSignal(signal, scanner, nowMs = Date.now()) {
   const entryMax = typeof signal.entryMax === 'number' && Number.isFinite(signal.entryMax) ? signal.entryMax : null;
   const symbol = normalizePairSymbol(signal.symbol);
   const exchangeSymbol = symbol ? symbol.replace('/', '') : '';
+  const strategyMeta = getStrategy(signal.strategyId);
   const strategyVersion = typeof signal.strategyVersion === 'string' && signal.strategyVersion
     ? signal.strategyVersion
-    : V34_META.version;
+    : strategyMeta?.version ?? null;
   const setupAt = isoOrNull(signal.signalCandleTs);
   const publishedAt = isoOrNull(signal.createdAt);
   if (!setupAt || !publishedAt || !symbol) {
-    throw new Error('Persisted V3.4 signal is missing its symbol or timestamps');
+    throw new Error('Persisted server signal is missing its symbol or timestamps');
   }
+
+  const fillStopLoss = typeof signal.fillStop === 'number' && Number.isFinite(signal.fillStop)
+    ? signal.fillStop
+    : null;
+  const fillTargetPrices = Array.isArray(signal.fillTargets)
+    ? signal.fillTargets.filter((price) => typeof price === 'number' && Number.isFinite(price))
+    : null;
+  const hasExecutionLevels = fillAt !== null || fillPrice !== null || fillStopLoss !== null || fillTargetPrices !== null;
+  const provenanceStatus = ['VERIFIED', 'MISMATCH', 'UNKNOWN'].includes(signal.provenanceStatus)
+    ? signal.provenanceStatus
+    : 'UNKNOWN';
 
   return {
     id: String(signal.id),
-    strategy: { id: V34_MOBILE_STRATEGY_ID, version: strategyVersion, name: V34_META.name },
+    strategy: {
+      id: String(signal.strategyId),
+      version: strategyVersion,
+      name: strategyMeta?.name ?? String(signal.strategyId),
+    },
     symbol,
     exchangeSymbol,
     direction: signal.direction,
@@ -222,6 +246,11 @@ function toMobileSignal(signal, scanner, nowMs = Date.now()) {
     publishedAt,
     entryZone: entryMin !== null && entryMax !== null ? { low: entryMin, high: entryMax } : null,
     entry: fillPrice !== null ? { price: fillPrice, at: fillAt } : null,
+    // Фактические уровни после исполнения сохраняются отдельно от публикационных.
+    execution: hasExecutionLevels ? {
+      stopLoss: fillStopLoss,
+      targets: fillTargetPrices?.map((price, index) => ({ level: index + 1, price })) ?? null,
+    } : null,
     initialStopLoss: typeof signal.stopLoss === 'number' && Number.isFinite(signal.stopLoss) ? signal.stopLoss : null,
     targets: targetPrices.map((price, index) => ({ level: index + 1, price })),
     status: signal.status,
@@ -253,6 +282,7 @@ function toMobileSignal(signal, scanner, nowMs = Date.now()) {
       currentStopBasis: progress.currentStopBasis === 'BE_AT_ENTRY' ? 'BE_AT_ENTRY' : null,
     },
     events,
+    provenanceStatus,
     dataSource: null,
     stale: isStale,
     staleReason: isStale ? scanner.staleReason : null,
@@ -260,30 +290,50 @@ function toMobileSignal(signal, scanner, nowMs = Date.now()) {
   };
 }
 
-function parseStatusFilter(raw) {
-  if (raw === undefined || raw === '') return { ok: true, statuses: null };
-  if (typeof raw !== 'string') return { ok: false };
-  const statuses = [...new Set(raw.split(',').map((item) => item.trim()).filter(Boolean))];
-  if (statuses.length === 0 || statuses.some((status) => !SIGNAL_STATUSES.includes(status))) return { ok: false };
-  return { ok: true, statuses };
-}
 
-function parseSignalQuery(query, allowedPairs) {
-  const statusResult = parseStatusFilter(query.status);
-  if (!statusResult.ok) return { ok: false, statusCode: 400, error: 'Invalid status filter' };
 
-  const limitResult = parseBoundedInteger(query.limit, { min: 1, max: Math.min(MAX_SIGNALS_LIMIT, 200), fallback: 50 });
+/**
+ * Mobile query mirrors the public `/api/signals` filters. With no strategy
+ * filter it is the same complete PostgreSQL feed as the website; pair-screen
+ * requests may still explicitly select V3.4.
+ */
+function parseSignalQuery(query) {
+  let status;
+  if (query.status !== undefined && query.status !== '') {
+    status = typeof query.status === 'string' ? query.status : '';
+    if (!SIGNAL_STATUSES.includes(status)) {
+      return { ok: false, statusCode: 400, error: 'Invalid status filter' };
+    }
+  }
+
+  let strategyId;
+  if (query.strategy !== undefined && query.strategy !== '') {
+    strategyId = typeof query.strategy === 'string' ? query.strategy : '';
+    if (!isKnownStrategyId(strategyId)) {
+      return { ok: false, statusCode: 400, error: 'Invalid strategy filter' };
+    }
+  }
+
+  let statuses;
+  if (query.open !== undefined && query.open !== '') {
+    if (query.open !== 'true' && query.open !== 'false') {
+      return { ok: false, statusCode: 400, error: 'Invalid open filter' };
+    }
+    // Like GET /api/signals, status and open are independent filters whose
+    // intersection is evaluated by signalRepository (empty result if disjoint).
+    statuses = [...(query.open === 'true' ? OPEN_SIGNAL_STATUSES : CLOSED_SIGNAL_STATUSES)];
+  }
+
+  const limitResult = parseBoundedInteger(query.limit, { min: 1, max: MAX_SIGNALS_LIMIT, fallback: 50 });
   if (!limitResult.ok) return { ok: false, statusCode: 400, error: 'Invalid limit' };
-  const cursorRaw = query.cursor ?? query.offset;
-  const offsetResult = parseBoundedInteger(cursorRaw, { min: 0, max: 5_000, fallback: 0 });
+  const cursorRaw = query.offset ?? query.cursor;
+  const offsetResult = parseBoundedInteger(cursorRaw, { min: 0, max: MAX_SIGNALS_OFFSET, fallback: 0 });
   if (!offsetResult.ok) return { ok: false, statusCode: 400, error: 'Invalid cursor' };
 
   let symbol;
   if (query.symbol !== undefined && query.symbol !== '') {
     symbol = normalizePairSymbol(query.symbol);
-    if (!symbol || !allowedPairs.includes(symbol)) {
-      return { ok: false, statusCode: 400, error: 'Symbol is not in the V3.4 server universe' };
-    }
+    if (!symbol) return { ok: false, statusCode: 400, error: 'Invalid signal symbol' };
   }
 
   let direction;
@@ -297,12 +347,9 @@ function parseSignalQuery(query, allowedPairs) {
   return {
     ok: true,
     filters: {
-      strategyId: V34_MOBILE_STRATEGY_ID,
-      ...(statusResult.statuses?.length === 1
-        ? { status: statusResult.statuses[0] }
-        : statusResult.statuses?.length
-          ? { statuses: statusResult.statuses }
-          : {}),
+      ...(strategyId ? { strategyId } : {}),
+      ...(status ? { status } : {}),
+      ...(statuses?.length ? { statuses } : {}),
       ...(symbol ? { symbol } : {}),
       ...(direction ? { direction } : {}),
     },
@@ -322,20 +369,35 @@ router.get('/meta', async (_req, res, next) => {
 
 router.get('/signals', async (req, res, next) => {
   try {
-    const state = await getStrategyState(V34_MOBILE_STRATEGY_ID);
-    const allowedPairs = getAllowedSymbols(state).map(pairName);
-    const parsed = parseSignalQuery(req.query, allowedPairs);
+    const parsed = parseSignalQuery(req.query);
     if (!parsed.ok) return res.status(parsed.statusCode).json({ error: parsed.error });
 
-    const [signals, total] = await Promise.all([
+    const [signals, total, strategyStates] = await Promise.all([
       listSignals({ ...parsed.filters, limit: parsed.limit, offset: parsed.offset }),
       countSignals(parsed.filters),
+      listStrategyStates(),
     ]);
+    const stateById = new Map(strategyStates.map((state) => [state.strategyId, state]));
+    const scopeStates = parsed.filters.strategyId
+      ? strategyStates.filter((state) => state.strategyId === parsed.filters.strategyId)
+      : strategyStates;
+    const producerStates = scopeStates.filter((state) => state.enabled);
+    const enabledStrategyIds = producerStates.map((state) => state.strategyId);
     const nowMs = Date.now();
-    const scanner = getScannerSnapshot(state, nowMs);
-    const items = signals.map((signal) => toMobileSignal(signal, scanner, nowMs));
+    const items = signals.map((signal) => toMobileSignal(
+      signal,
+      getScannerSnapshot(stateById.get(signal.strategyId) ?? null, nowMs),
+      nowMs,
+    ));
     const nextOffset = parsed.offset + items.length;
-    const stale = scanner.enabled && (scanner.dataStatus === 'stale' || scanner.dataStatus === 'error');
+    const staleStates = producerStates
+      .map((state) => getScannerSnapshot(state, nowMs))
+      .filter((scanner) => scanner.dataStatus === 'stale' || scanner.dataStatus === 'error');
+    const stale = staleStates.length > 0;
+    const staleReason = stale
+      ? [...new Set(staleStates.map((scanner) => scanner.staleReason).filter(Boolean))].join(' ')
+      : null;
+    const producerEnabled = enabledStrategyIds.length > 0;
 
     res.json({
       items,
@@ -345,8 +407,12 @@ router.get('/signals', async (req, res, next) => {
       nextCursor: nextOffset < total ? String(nextOffset) : null,
       asOf: new Date(nowMs).toISOString(),
       stale,
-      staleReason: stale ? scanner.staleReason : null,
-      scannerEnabled: scanner.enabled,
+      staleReason,
+      // scannerEnabled остаётся совместимым alias; оба поля относятся к
+      // области фильтра, а не только к стратегии V3.4.
+      scannerEnabled: producerEnabled,
+      producerEnabled,
+      enabledStrategyIds,
       source: 'primary-server',
     });
   } catch (error) {
@@ -360,10 +426,10 @@ router.get('/signals/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid signal id' });
     }
     const signal = await getSignalWithProgressById(req.params.id);
-    if (!signal || signal.strategyId !== V34_MOBILE_STRATEGY_ID) {
-      return res.status(404).json({ error: 'V3.4 signal not found' });
+    if (!signal) {
+      return res.status(404).json({ error: 'Signal not found' });
     }
-    const state = await getStrategyState(V34_MOBILE_STRATEGY_ID);
+    const state = await getStrategyState(signal.strategyId);
     res.json({ signal: toMobileSignal(signal, getScannerSnapshot(state)) });
   } catch (error) {
     next(error);

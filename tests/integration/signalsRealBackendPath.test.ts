@@ -321,6 +321,72 @@ describe('Настоящий серверный путь: миграция 009',
     expect(closed.fillPrice).toBe(64600);
   });
 
+  it('GET /api/v1/signals is a mobile projection of the same all-strategy PostgreSQL feed', async (ctx) => {
+    if (guard(ctx)) return;
+    await seed();
+    await closeCaseD();
+
+    const [site, mobile] = await Promise.all([
+      client.get('/api/signals?limit=50'),
+      client.get('/api/v1/signals?limit=50'),
+    ]);
+    expect(site.status).toBe(200);
+    expect(mobile.status).toBe(200);
+    const siteSignals = (site.body as any).signals as SignalDto[];
+    const mobileBody = mobile.body as any;
+    expect(siteSignals).toHaveLength(4);
+    expect(mobileBody.total).toBe(siteSignals.length);
+    expect(mobileBody.items).toHaveLength(siteSignals.length);
+    expect(mobileBody.source).toBe('primary-server');
+    expect(mobileBody.producerEnabled).toBe(false);
+    expect(mobileBody.enabledStrategyIds).toEqual([]);
+
+    const mobileById = new Map(mobileBody.items.map((item: any) => [item.id, item]));
+    expect([...mobileById.keys()].sort()).toEqual(siteSignals.map((signal) => signal.id).sort());
+    for (const signal of siteSignals) {
+      const item = mobileById.get(signal.id) as any;
+      expect(item).toMatchObject({
+        id: signal.id,
+        strategy: { id: signal.strategyId, version: signal.strategyVersion },
+        symbol: signal.symbol,
+        direction: signal.direction,
+        timeframe: signal.timeframe,
+        status: signal.status,
+        setupAt: new Date(signal.signalCandleTs).toISOString(),
+        publishedAt: new Date(signal.createdAt).toISOString(),
+        initialStopLoss: signal.stopLoss,
+        provenanceStatus: signal.provenanceStatus,
+      });
+      const siteTargets = Array.isArray(signal.targets)
+        ? signal.targets
+        : [signal.tp1, signal.tp2].filter((price): price is number => price !== null);
+      expect(item.targets.map((target: any) => target.price)).toEqual(siteTargets);
+    }
+
+    // The website and app also apply the same open-state domain and ordering.
+    const [siteOpen, mobileOpen, siteActive, mobileActive] = await Promise.all([
+      client.get('/api/signals?open=true&limit=50'),
+      client.get('/api/v1/signals?open=true&limit=50'),
+      client.get('/api/signals?status=ACTIVE&limit=50'),
+      client.get('/api/v1/signals?status=ACTIVE&limit=50'),
+    ]);
+    expect((mobileOpen.body as any).items.map((item: any) => [item.id, item.status]))
+      .toEqual((siteOpen.body as any).signals.map((signal: any) => [signal.id, signal.status]));
+    expect((mobileActive.body as any).items.map((item: any) => [item.id, item.status]))
+      .toEqual((siteActive.body as any).signals.map((signal: any) => [signal.id, signal.status]));
+
+    const v30 = await client.get('/api/v1/signals?strategy=V3_0_HTF_LIQUIDATION_TRAP');
+    expect((v30.body as any).items.every((item: any) => item.strategy.id === 'V3_0_HTF_LIQUIDATION_TRAP')).toBe(true);
+    expect((v30.body as any).items.length).toBe(2);
+    const v30Detail = await client.get(`/api/v1/signals/${(v30.body as any).items[0].id}`);
+    expect(v30Detail.status).toBe(200);
+    expect((v30Detail.body as any).signal).toMatchObject({
+      id: (v30.body as any).items[0].id,
+      status: (v30.body as any).items[0].status,
+      strategy: (v30.body as any).items[0].strategy,
+    });
+  });
+
   it('E) символ без сигналов → честная пустая лента (0 строк, не ошибка)', async (ctx) => {
     if (guard(ctx)) return;
     const res = await client.get('/api/signals?symbol=SOL/USDT');
