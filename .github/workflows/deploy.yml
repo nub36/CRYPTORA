@@ -76,14 +76,21 @@ jobs:
       # (permissions: pages: write выше), чтобы ручная настройка в UI не была
       # обязательным шагом перед первым запуском.
       - name: Ensure GitHub Pages is enabled (Actions source)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
             echo "GitHub Pages site already enabled"
-          else
-            gh api -X POST "repos/${{ github.repository }}/pages" -f build_type=workflow
+            exit 0
           fi
+          echo "Pages site is not enabled; creating it with build_type=workflow"
+          if out=$(gh api -X POST "repos/${{ github.repository }}/pages" -f build_type=workflow 2>&1); then
+            echo "Created: $out"
+            exit 0
+          fi
+          echo "::error::Не удалось включить GitHub Pages: $out"
+          exit 1
 
       - id: deployment
         uses: actions/deploy-pages@v4
