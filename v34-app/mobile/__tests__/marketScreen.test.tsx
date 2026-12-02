@@ -52,7 +52,7 @@ describe('экран «Пары»', () => {
 
     // График и сигналы запрошены для первой пары — и только через backend.
     expect(calls.candles[0]).toEqual({ symbol: 'BTCUSDT', interval: '1h', limit: 120 });
-    expect(calls.list[0]).toEqual({ limit: 50, symbol: 'BTCUSDT' });
+    expect(calls.list[0]).toEqual({ limit: 50, symbol: 'BTCUSDT', strategy: 'V3_4_HTF_ZONE_MITIGATION_QUALITY' });
     expect(await screen.findByTestId('market-candles')).toBeTruthy();
     expect(screen.getByTestId(`signal-card-${makeSignal().id}`)).toBeTruthy();
   });
@@ -70,7 +70,7 @@ describe('экран «Пары»', () => {
 
     await waitFor(() => {
       expect(calls.candles.at(-1)).toEqual({ symbol: 'ETHUSDT', interval: '1h', limit: 120 });
-      expect(calls.list.at(-1)).toEqual({ limit: 50, symbol: 'ETHUSDT' });
+      expect(calls.list.at(-1)).toEqual({ limit: 50, symbol: 'ETHUSDT', strategy: 'V3_4_HTF_ZONE_MITIGATION_QUALITY' });
     });
     expect(screen.getByTestId('chart-pair').props.children).toBe('ETH/USDT');
   });

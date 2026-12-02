@@ -27,6 +27,13 @@ export function makeSignal(overrides: SignalOverrides = {}): SignalView {
     publishedAt: '2026-10-05T10:00:07.000Z',
     entryZone: { low: 61300.17, high: 61988.43 },
     entry: { price: 61300.17, at: '2026-10-05T11:02:00.000Z' },
+    execution: {
+      stopLoss: 60901.53,
+      targets: [
+        { level: 1, price: 62450.21 },
+        { level: 2, price: 63980.09 },
+      ],
+    },
     initialStopLoss: 60901.53,
     targets: [
       { level: 1, price: 62450.21 },
@@ -54,6 +61,7 @@ export function makeSignal(overrides: SignalOverrides = {}): SignalView {
       { type: 'NEW_SIGNAL', occurredAt: '2026-10-05T10:00:07.000Z' },
       { type: 'FILL', occurredAt: '2026-10-05T11:02:00.000Z' },
     ],
+    provenanceStatus: 'VERIFIED',
     dataSource: { exchange: 'Binance', isFallback: false },
     stale: false,
     staleReason: null,
@@ -107,6 +115,8 @@ export function makeList(items: SignalView[], overrides: Partial<SignalsListResp
     stale: false,
     staleReason: null,
     scannerEnabled: true,
+    producerEnabled: true,
+    enabledStrategyIds: ['V3_4_HTF_ZONE_MITIGATION_QUALITY'],
     source: 'primary-server',
     ...overrides,
   };

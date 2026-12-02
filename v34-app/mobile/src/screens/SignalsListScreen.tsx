@@ -22,13 +22,13 @@ type StatusFilter = 'OPEN' | 'ALL';
 export function SignalsListScreen({ api, onOpenSignal, pollMs = 60_000 }: SignalsListScreenProps) {
   const [filter, setFilter] = React.useState<StatusFilter>('OPEN');
   const params = React.useMemo(
-    () => (filter === 'OPEN' ? { limit: 50, status: ['ACTIVE', 'FILLED'] } : { limit: 50 }),
+    () => (filter === 'OPEN' ? { limit: 50, open: true } : { limit: 50 }),
     [filter],
   );
   const { phase, data, error, refreshing, refresh } = useSignals(api, { params, pollMs });
 
   if (phase === 'loading') {
-    return <ScreenState mode="loading" title="Загружаем сигналы" message="Запрос к серверу V3.4…" testID="list-loading" />;
+    return <ScreenState mode="loading" title="Загружаем сигналы" message="Запрос к основному серверу CRYPTORA…" testID="list-loading" />;
   }
 
   if (phase === 'error') {
@@ -49,7 +49,7 @@ export function SignalsListScreen({ api, onOpenSignal, pollMs = 60_000 }: Signal
   return (
     <View style={styles.wrap} testID="list-ready">
       <View style={styles.toolbar}>
-        <Text style={styles.title}>Сигналы V3.4</Text>
+        <Text style={styles.title}>Сигналы CRYPTORA</Text>
         <View style={styles.filters}>
           <FilterButton label="Открытые" active={filter === 'OPEN'} onPress={() => setFilter('OPEN')} />
           <FilterButton label="Все" active={filter === 'ALL'} onPress={() => setFilter('ALL')} />
@@ -68,12 +68,12 @@ export function SignalsListScreen({ api, onOpenSignal, pollMs = 60_000 }: Signal
           mode="empty"
           title="Сигналов пока нет"
           message={
-            !data?.scannerEnabled
-              ? 'Основной серверный сканер V3.4 выключен; список содержит только ранее сохранённые сигналы.'
+            !data?.producerEnabled
+              ? 'На сервере не включена ни одна стратегия-производитель; ранее сохранённые сигналы при этом остаются доступными в общей ленте.'
               : data?.stale
-                ? `Последний статус сканера устарел. Пустой список не означает, что новые сетапы отсутствуют. Данные на ${formatUtc(data.asOf)}.`
+                ? `Состояние одного или нескольких включённых производителей устарело. Пустой список не означает отсутствия рыночных условий. Данные на ${formatUtc(data.asOf)}.`
                 : data
-                  ? `Основной сервер не сохранил сигналов под фильтром. Данные на ${formatUtc(data.asOf)}.`
+                  ? `В общей серверной ленте нет сохранённых сигналов под выбранным фильтром. Это не вывод о текущих рыночных условиях. Данные на ${formatUtc(data.asOf)}.`
                   : 'Сервер вернул пустой список.'
           }
           actionLabel="Обновить"

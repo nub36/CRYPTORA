@@ -1,6 +1,7 @@
 /**
- * Конфигурация сборки. Адрес backend задаётся при сборке и НЕ угадывается:
- * если он не задан, приложение честно говорит об этом вместо пустого списка.
+ * Конфигурация сборки. По умолчанию используется постоянный production HTTPS
+ * backend; CI может задать публичный HTTPS origin через EXPO_PUBLIC_API_BASE_URL.
+ * Невалидный адрес остаётся ошибкой конфигурации, а не пустым списком.
  */
 
 export interface ExpoConfigLike {
@@ -9,6 +10,7 @@ export interface ExpoConfigLike {
 }
 
 export const DEFAULT_APP_VERSION = '0.1.0';
+export const PRODUCTION_API_BASE_URL = 'https://cryptonic.online';
 
 /** Домены-заглушки: сборка с ними не должна выглядеть «настроенной». */
 const PLACEHOLDER_DOMAINS = ['example.com', 'example.org', 'example.net', 'example', 'test', 'invalid', 'localdomain'];
@@ -43,7 +45,10 @@ export function checkApiBaseUrl(raw: string | null | undefined): ApiBaseUrlCheck
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     return { url: '', error: `неподдерживаемая схема адреса backend: ${parsed.protocol}` };
   }
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    return { url: '', error: 'адрес backend не должен содержать логин или пароль' };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const placeholderDomain = PLACEHOLDER_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
   if (placeholderDomain || PLACEHOLDER_PARTS.some((p) => host.includes(p))) {
     return { url: '', error: `адрес backend — заглушка: ${host}` };
@@ -67,7 +72,8 @@ export function resolveApiBaseUrl(
   const fromExtra = extra && typeof extra.apiBaseUrl === 'string' ? extra.apiBaseUrl.trim() : '';
   if (fromExtra) return checkApiBaseUrl(fromExtra).url;
   const fromEnv = typeof env.EXPO_PUBLIC_API_BASE_URL === 'string' ? env.EXPO_PUBLIC_API_BASE_URL.trim() : '';
-  return checkApiBaseUrl(fromEnv).url;
+  if (fromEnv) return checkApiBaseUrl(fromEnv).url;
+  return checkApiBaseUrl(PRODUCTION_API_BASE_URL).url;
 }
 
 /** Причина, по которой адрес не принят (для экрана «Сервер не настроен»). */
@@ -77,7 +83,8 @@ export function apiBaseUrlError(
 ): string | null {
   const extra = expoConfig?.extra;
   const fromExtra = extra && typeof extra.apiBaseUrl === 'string' ? extra.apiBaseUrl.trim() : '';
-  const raw = fromExtra || (typeof env.EXPO_PUBLIC_API_BASE_URL === 'string' ? env.EXPO_PUBLIC_API_BASE_URL.trim() : '');
+  const fromEnv = typeof env.EXPO_PUBLIC_API_BASE_URL === 'string' ? env.EXPO_PUBLIC_API_BASE_URL.trim() : '';
+  const raw = fromExtra || fromEnv || PRODUCTION_API_BASE_URL;
   return checkApiBaseUrl(raw).error;
 }
 

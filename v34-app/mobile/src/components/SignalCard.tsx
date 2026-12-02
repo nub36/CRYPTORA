@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SignalView } from '../api/types';
 import { Badge, type BadgeTone } from './Badge';
 import { colors, radius, spacing } from '../theme';
-import { formatPrice, formatUtc, signalState, statusLabel } from '../format';
+import { activeStopLabel, formatPrice, formatUtc, signalState, statusLabel } from '../format';
 
 /** Цвет статуса — по подтверждённому серверному статусу, не по цене. */
 function statusTone(status: SignalView['status']): BadgeTone {
@@ -40,19 +40,31 @@ export function SignalCard({ signal, onPress }: SignalCardProps) {
           <Badge label={statusLabel(signal.status)} tone={statusTone(signal.status)} />
         </View>
       </View>
+      <Text style={styles.strategy}>
+        {signal.strategy.name}{signal.strategy.version ? ` · v${signal.strategy.version}` : ''}
+      </Text>
+      {signal.provenanceStatus !== 'VERIFIED' ? (
+        <Text style={styles.provenance}>
+          Происхождение: {signal.provenanceStatus} · серверный карантин
+        </Text>
+      ) : null}
 
       <View style={styles.row}>
-        <Text style={styles.label}>Вход</Text>
+        <Text style={styles.label}>Коридор входа</Text>
         <Text style={styles.value}>
           {signal.entryZone ? `${formatPrice(signal.entryZone.low)} – ${formatPrice(signal.entryZone.high)}` : '—'}
         </Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>Стоп</Text>
-        <Text style={styles.value}>{signal.initialStopLoss === null ? 'нет данных' : formatPrice(signal.initialStopLoss)}</Text>
+        <Text style={styles.label}>{state === 'inPosition' ? 'Действующий стоп' : 'Стоп при публикации'}</Text>
+        <Text style={styles.value}>
+          {state === 'inPosition'
+            ? activeStopLabel(signal)
+            : signal.initialStopLoss === null ? 'нет данных' : formatPrice(signal.initialStopLoss)}
+        </Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>TP1 / TP2</Text>
+        <Text style={styles.label}>Цели при публикации</Text>
         <Text style={styles.value}>
           {signal.targets.length === 0
             ? '—'
@@ -82,6 +94,8 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceAlt },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   symbol: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  strategy: { color: colors.muted, fontSize: 11, marginTop: -spacing.xs },
+  provenance: { color: colors.warn, fontSize: 11 },
   badges: { flexDirection: 'row', gap: spacing.xs, flexShrink: 1 },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   label: { color: colors.muted, fontSize: 13 },

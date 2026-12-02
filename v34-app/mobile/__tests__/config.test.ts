@@ -1,6 +1,11 @@
 import {
-  apiBaseUrlError, checkApiBaseUrl, DEFAULT_APP_VERSION, resolveApiBaseUrl, resolveAppVersion,
+  apiBaseUrlError, checkApiBaseUrl, DEFAULT_APP_VERSION, PRODUCTION_API_BASE_URL,
+  resolveApiBaseUrl, resolveAppVersion,
 } from '../src/config';
+
+const expoAppConfig = require('../app.config') as (input: { config: Record<string, unknown> }) => {
+  extra: { apiBaseUrl: string };
+};
 
 describe('конфигурация сборки', () => {
   it('адрес из app.config.js имеет приоритет над переменной окружения', () => {
@@ -15,10 +20,40 @@ describe('конфигурация сборки', () => {
       .toBe('https://from-env.mydomain.fi');
   });
 
-  it('без адреса возвращается пустая строка — приложение покажет ошибку конфигурации', () => {
-    expect(resolveApiBaseUrl(null, {})).toBe('');
-    expect(resolveApiBaseUrl({ extra: null }, { EXPO_PUBLIC_API_BASE_URL: '   ' })).toBe('');
-    expect(resolveApiBaseUrl(undefined)).toBe('');
+  it('без override выбирается постоянный production HTTPS backend', () => {
+    expect(PRODUCTION_API_BASE_URL).toBe('https://cryptonic.online');
+    expect(resolveApiBaseUrl(null, {})).toBe(PRODUCTION_API_BASE_URL);
+    expect(resolveApiBaseUrl({ extra: null }, { EXPO_PUBLIC_API_BASE_URL: '   ' })).toBe(PRODUCTION_API_BASE_URL);
+    expect(resolveApiBaseUrl(undefined, {})).toBe(PRODUCTION_API_BASE_URL);
+    expect(apiBaseUrlError(null, {})).toBeNull();
+  });
+
+  it('Expo release config rejects localhost, Metro, private hosts and HTTP overrides', () => {
+    const previousUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+    const previousRelease = process.env.CRYPTORA_RELEASE_BUILD;
+    try {
+      process.env.CRYPTORA_RELEASE_BUILD = '1';
+      delete process.env.EXPO_PUBLIC_API_BASE_URL;
+      expect(expoAppConfig({ config: {} }).extra.apiBaseUrl).toBe(PRODUCTION_API_BASE_URL);
+
+      for (const badUrl of [
+        'http://10.0.2.2:8081',
+        'https://localhost:8081',
+        'https://metro.internal',
+        'https://192.168.1.5',
+      ]) {
+        process.env.EXPO_PUBLIC_API_BASE_URL = badUrl;
+        expect(() => expoAppConfig({ config: {} })).toThrow(/public HTTPS origin|localhost\/Metro/);
+      }
+
+      process.env.EXPO_PUBLIC_API_BASE_URL = 'https://ci-api.cryptora.dev';
+      expect(expoAppConfig({ config: {} }).extra.apiBaseUrl).toBe('https://ci-api.cryptora.dev');
+    } finally {
+      if (previousUrl === undefined) delete process.env.EXPO_PUBLIC_API_BASE_URL;
+      else process.env.EXPO_PUBLIC_API_BASE_URL = previousUrl;
+      if (previousRelease === undefined) delete process.env.CRYPTORA_RELEASE_BUILD;
+      else process.env.CRYPTORA_RELEASE_BUILD = previousRelease;
+    }
   });
 
   it('заглушка signals.example.com не считается рабочим адресом', () => {

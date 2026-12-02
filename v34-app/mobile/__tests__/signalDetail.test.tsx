@@ -13,8 +13,10 @@ describe('экран детали сигнала', () => {
     expect(calls.detail).toEqual([signal.id]);
     expect(screen.getByText('BTC/USDT')).toBeTruthy();
     expect(screen.getByText(`${formatPrice(signal.entryZone!.low)} – ${formatPrice(signal.entryZone!.high)}`)).toBeTruthy();
-    expect(screen.getByText(formatPrice(signal.initialStopLoss!))).toBeTruthy();
+    expect(screen.getAllByText(formatPrice(signal.initialStopLoss!)).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Сигнал опубликован')).toBeTruthy();
+    expect(screen.getByText(/HTF zone mitigation \+ quality gates/)).toBeTruthy();
+    expect(screen.getByText('Уровни после исполнения (сервер)')).toBeTruthy();
     expect(screen.getAllByText(formatUtc('2026-10-05T11:02:00.000Z')).length).toBeGreaterThanOrEqual(1);
   });
 
@@ -127,6 +129,15 @@ describe('экран детали сигнала', () => {
     expect(screen.getByText('Исход сделки')).toBeTruthy();
     expect(screen.getByText('+2.1 R')).toBeTruthy();
     expect(screen.getByText('+4.37 %')).toBeTruthy();
+  });
+
+  it('не маскирует карантин происхождения серверного сигнала', async () => {
+    const quarantined = makeSignal({ provenanceStatus: 'MISMATCH' });
+    const { api } = makeFakeApi({ detail: quarantined });
+    await render(<SignalDetailScreen api={api} signalId={quarantined.id} onBack={jest.fn()} />);
+    await screen.findByTestId('detail-ready');
+    expect(screen.getByTestId('signal-provenance-warning').props.children).toBeTruthy();
+    expect(screen.getByText(/Происхождение: MISMATCH/)).toBeTruthy();
   });
 
   it('ошибка загрузки не маскируется данными из списка и повторяется по кнопке', async () => {

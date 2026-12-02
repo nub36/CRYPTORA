@@ -47,7 +47,9 @@ describe('format', () => {
 
   it('действующий стоп показывается только когда сервер его подтвердил', () => {
     const withoutStop = makeSignal({ progress: { ...makeSignal().progress, currentStop: null } });
-    expect(norm(activeStopLabel(withoutStop))).toBe('60 901,53 (первоначальный)');
+    expect(norm(activeStopLabel(withoutStop))).toBe('60 901,53 (после исполнения)');
+    const shifted = makeSignal({ execution: { stopLoss: 60000.17, targets: [] } });
+    expect(norm(activeStopLabel(shifted))).toBe('60 000,17 (после исполнения)');
 
     const be = makeSignal({
       progress: { ...makeSignal().progress, currentStop: 61300.17, currentStopBasis: 'BE_AT_ENTRY', breakevenArmed: true, breakevenArmedAt: '2026-10-05T13:00:00.000Z', tp1Hit: true, tp1HitAt: '2026-10-05T12:30:00.000Z' },

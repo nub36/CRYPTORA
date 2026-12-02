@@ -11,7 +11,7 @@
  *     есть.
  */
 import type {
-  Candle, CandlesResponse, MetaResponse, SignalView, SignalsListResponse,
+  Candle, CandlesResponse, MetaResponse, SignalStatus, SignalView, SignalsListResponse,
 } from './types';
 
 export type ApiErrorKind = 'network' | 'timeout' | 'http' | 'parse' | 'config';
@@ -36,10 +36,13 @@ export interface ApiClientOptions {
 
 export interface ListParams {
   limit?: number;
-  status?: string[];
+  status?: SignalStatus;
+  strategy?: string;
+  open?: boolean;
   direction?: 'LONG' | 'SHORT';
   symbol?: string;
   cursor?: string | null;
+  offset?: number;
 }
 
 export interface CandleParams {
@@ -68,6 +71,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 function assertSignalsList(value: unknown): SignalsListResponse {
   if (!isRecord(value) || !Array.isArray(value.items)
     || typeof value.scannerEnabled !== 'boolean'
+    || typeof value.producerEnabled !== 'boolean'
+    || !Array.isArray(value.enabledStrategyIds)
     || value.source !== 'primary-server'
     || typeof value.stale !== 'boolean'
     || typeof value.asOf !== 'string') {
@@ -181,10 +186,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     async getSignals(params: ListParams = {}): Promise<SignalsListResponse> {
       const qs = new URLSearchParams();
       qs.set('limit', String(params.limit ?? 50));
-      if (params.status && params.status.length > 0) qs.set('status', params.status.join(','));
+      if (params.status) qs.set('status', params.status);
+      if (params.strategy) qs.set('strategy', params.strategy);
+      if (params.open !== undefined) qs.set('open', String(params.open));
       if (params.direction) qs.set('direction', params.direction);
       if (params.symbol) qs.set('symbol', params.symbol);
       if (params.cursor) qs.set('cursor', params.cursor);
+      else if (params.offset !== undefined) qs.set('offset', String(params.offset));
       return request(`/api/v1/signals?${qs.toString()}`, undefined, assertSignalsList);
     },
     async getSignal(id: string): Promise<SignalView> {

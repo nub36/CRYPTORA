@@ -61,7 +61,7 @@ export function SignalDetailScreen({ api, signalId, onBack, initialSignal = null
     return (
       <View style={styles.wrap}>
         {back}
-        <ScreenState mode="loading" title="Загружаем сигнал" message="Запрос к серверу V3.4…" testID="detail-loading" />
+        <ScreenState mode="loading" title="Загружаем сигнал" message="Запрос к основному серверу CRYPTORA…" testID="detail-loading" />
       </View>
     );
   }
@@ -94,7 +94,9 @@ export function SignalDetailScreen({ api, signalId, onBack, initialSignal = null
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.symbol}>{s.symbol}</Text>
-            <Text style={styles.sub}>{s.timeframe} · {statusLabel(s.status)}</Text>
+            <Text style={styles.sub}>
+              {`${s.strategy.name}${s.strategy.version ? ` · v${s.strategy.version}` : ''} · ${s.timeframe} · ${statusLabel(s.status)}`}
+            </Text>
           </View>
           <View style={styles.badges}>
             <Badge label={s.direction} tone={dirTone} />
@@ -103,6 +105,13 @@ export function SignalDetailScreen({ api, signalId, onBack, initialSignal = null
         </View>
 
         {s.stale ? <StaleBanner reason={s.staleReason} asOf={s.asOf} /> : null}
+        {s.provenanceStatus !== 'VERIFIED' ? (
+          <View style={styles.provenanceWarning} testID="signal-provenance-warning">
+            <Text style={styles.provenanceWarningText}>
+              Происхождение: {s.provenanceStatus}. Сигнал сохранён в серверной БД, но находится в карантине происхождения.
+            </Text>
+          </View>
+        ) : null}
 
         {s.outcome ? (
           <Section title="Исход сделки">
@@ -128,6 +137,23 @@ export function SignalDetailScreen({ api, signalId, onBack, initialSignal = null
           <Row label="TP2" value={tp2 === null ? 'нет данных' : formatPrice(tp2)} />
           <Row label="Факт входа" value={s.entry ? `${formatPrice(s.entry.price)} · ${formatUtc(s.entry.at)}` : 'входа ещё не было'} />
         </Section>
+
+        {s.execution ? (
+          <Section title="Уровни после исполнения (сервер)">
+            <Row
+              label="Эффективный стоп"
+              value={s.execution.stopLoss === null ? 'сервер не передал' : formatPrice(s.execution.stopLoss)}
+            />
+            <Row
+              label="Эффективные цели"
+              value={s.execution.targets === null
+                ? 'сервер не передал'
+                : s.execution.targets.length === 0
+                  ? 'целей в исполнении нет'
+                  : s.execution.targets.map((target) => `TP${target.level}: ${formatPrice(target.price)}`).join(' · ')}
+            />
+          </Section>
+        ) : null}
 
         <Section title="Подтверждённые события">
           <ProgressRow label="TP1" hit={s.progress.tp1Hit} at={s.progress.tp1HitAt} />
@@ -252,6 +278,8 @@ const styles = StyleSheet.create({
   hit: { color: colors.accent },
   hitDanger: { color: colors.danger },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  provenanceWarning: { borderWidth: 1, borderColor: colors.warn, borderRadius: radius.md, padding: spacing.md, backgroundColor: colors.surface },
+  provenanceWarningText: { color: colors.warn, fontSize: 12, lineHeight: 18 },
   eventRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   eventLabel: { color: colors.text, fontSize: 13, flexShrink: 1 },
   eventTime: { color: colors.muted, fontSize: 12 },

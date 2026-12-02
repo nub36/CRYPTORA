@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       backend_url_verified:
-        description: "I verified V34_API_BASE_URL is the live HTTPS primary CRYPTORA API and GET /api/v1/meta reports the V3.4 read-only contract"
+        description: "I verified the selected HTTPS backend (default https://cryptonic.online; optional V34_API_BASE_URL override) is the primary CRYPTORA API and reports the V3.4 read-only contract"
         type: boolean
         required: true
         default: false
@@ -54,8 +54,9 @@ concurrency:
 jobs:
   standalone-apk:
     name: standalone release APK (embedded JS bundle)
-    # Only an explicit manual confirmation with a configured URL can reach APK build steps.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.backend_url_verified == true && vars.V34_API_BASE_URL != '' }}
+    # APK build is manual and requires explicit URL/API confirmation. An unset
+    # V34_API_BASE_URL safely resolves to the public production origin.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.backend_url_verified == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -106,39 +107,73 @@ jobs:
 
       - name: Validate confirmed HTTPS API before native build
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL || 'https://cryptonic.online' }}
+          CRYPTORA_RELEASE_BUILD: '1'
         run: |
           node --input-type=module <<'NODE'
-          const raw = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ?? '';
-          if (!raw) throw new Error('V34_API_BASE_URL is empty; refusing to build an APK');
-          const url = new URL(raw);
-          if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
-            throw new Error('V34_API_BASE_URL must be an HTTPS origin without credentials, path, query, or fragment');
-          }
-          const host = url.hostname.toLowerCase();
+          import { createRequire } from 'node:module';
+          const require = createRequire(`${process.cwd()}/package.json`);
+          const raw = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || 'https://cryptonic.online';
+          let url;
+          try { url = new URL(raw); } catch { throw new Error('Backend URL is invalid; refusing to build an APK'); }
+          const host = url.hostname.toLowerCase().replaceAll('[', '').replaceAll(']', '');
+          const octets = host.split('.').map(Number);
+          const privateIpv4 = octets.length === 4 && octets.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
+            && (octets[0] === 10 || octets[0] === 127 || octets[0] === 0
+              || (octets[0] === 169 && octets[1] === 254)
+              || (octets[0] === 192 && octets[1] === 168)
+              || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31));
+          const local = ['localhost', '127.0.0.1', '0.0.0.0', '10.0.2.2', '::1'].includes(host)
+            || host.endsWith('.local') || host.includes('metro') || privateIpv4;
           const placeholders = ['example.com', 'example.org', 'example.net', 'example', 'test', 'invalid', 'localdomain'];
-          if (placeholders.some((value) => host === value || host.endsWith(`.${value}`))
+          if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username || url.password
+            || local
+            || placeholders.some((value) => host === value || host.endsWith(`.${value}`))
             || ['your-domain', 'yourdomain', 'changeme', 'placeholder', 'signals.example'].some((value) => host.includes(value))) {
-            throw new Error('V34_API_BASE_URL is a placeholder; refusing to build an APK');
+            throw new Error('Backend must be a public HTTPS origin without credentials, path, query, placeholder, localhost or Metro');
           }
-          const response = await fetch(`${url.origin}/api/v1/meta`, { signal: AbortSignal.timeout(15_000) });
-          if (!response.ok) throw new Error(`Primary API meta check failed with HTTP ${response.status}`);
-          const meta = await response.json();
-          if (meta?.apiVersion !== 'primary-v34-readonly/1'
+
+          const appConfig = require('./app.config')({ config: {} });
+          if (appConfig.extra.apiBaseUrl !== url.origin) {
+            throw new Error('Expo release config did not embed the validated backend origin');
+          }
+          const getJson = async (path) => {
+            const response = await fetch(`${url.origin}${path}`, { signal: AbortSignal.timeout(15_000) });
+            if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
+            return response.json();
+          };
+          const meta = await getJson('/api/v1/meta');
+          if (meta?.apiVersion !== 'primary-v34-readonly/2'
             || meta?.strategy?.id !== 'V3_4_HTF_ZONE_MITIGATION_QUALITY'
-            || meta?.engine?.enabled !== false
             || meta?.marketData?.exchange !== 'Binance'
             || meta?.marketData?.venue !== 'spot'
             || meta?.marketData?.readOnly !== true
             || meta?.marketData?.orderPlacement !== false) {
-            throw new Error('Primary API must report the disabled, read-only V3.4 Spot contract');
+            throw new Error('Backend has not deployed the expected read-only primary signal contract v2');
           }
-          console.log(`Confirmed HTTPS API contract: ${host}`);
+
+          // Confirm the deployed mobile projection has the same identity/status
+          // sequence as the website, including when the current feed is empty.
+          const [siteFeed, mobileFeed] = await Promise.all([
+            getJson('/api/signals?limit=20'),
+            getJson('/api/v1/signals?limit=20'),
+          ]);
+          if (siteFeed?.source !== 'server' || !Array.isArray(siteFeed.signals)
+            || mobileFeed?.source !== 'primary-server' || !Array.isArray(mobileFeed.items)) {
+            throw new Error('Signal feed response shape is not the canonical server contract');
+          }
+          const siteRows = siteFeed.signals.map((signal) => [signal.id, signal.status, signal.strategyId]);
+          const mobileRows = mobileFeed.items.map((signal) => [signal.id, signal.status, signal.strategy?.id]);
+          if (JSON.stringify(siteRows) !== JSON.stringify(mobileRows)) {
+            throw new Error('Website and mobile feed IDs/status/strategy do not match');
+          }
+          console.log(`Confirmed read-only API v2 and ${siteRows.length} matching server signal(s) at ${host}`);
           NODE
 
       - name: Prebuild native Android project
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ vars.V34_API_BASE_URL || 'https://cryptonic.online' }}
+          CRYPTORA_RELEASE_BUILD: '1'
         run: npx expo prebuild --platform android --clean --no-install
 
       # Release-вариант — единственный, который создаёт и встраивает JS bundle

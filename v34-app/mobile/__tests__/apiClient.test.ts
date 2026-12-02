@@ -30,14 +30,24 @@ describe('api client', () => {
       }) as unknown as typeof fetch,
     });
 
-    const data = await client.getSignals({ limit: 20, status: ['ACTIVE', 'FILLED'], direction: 'LONG', symbol: 'BTCUSDT', cursor: 'abc' });
+    const data = await client.getSignals({
+      limit: 20,
+      status: 'ACTIVE',
+      strategy: 'V3_4_HTF_ZONE_MITIGATION_QUALITY',
+      open: true,
+      direction: 'LONG',
+      symbol: 'BTCUSDT',
+      cursor: '50',
+    });
     expect(data.items).toHaveLength(1);
     expect(calls[0]).toContain('https://signals.test.local/api/v1/signals?');
     expect(calls[0]).toContain('limit=20');
-    expect(calls[0]).toContain('status=ACTIVE%2CFILLED');
+    expect(calls[0]).toContain('status=ACTIVE');
+    expect(calls[0]).toContain('strategy=V3_4_HTF_ZONE_MITIGATION_QUALITY');
+    expect(calls[0]).toContain('open=true');
     expect(calls[0]).toContain('direction=LONG');
     expect(calls[0]).toContain('symbol=BTCUSDT');
-    expect(calls[0]).toContain('cursor=abc');
+    expect(calls[0]).toContain('cursor=50');
   });
 
   it('мусорный ответ — ошибка parse, а не «пустой список»', async () => {
