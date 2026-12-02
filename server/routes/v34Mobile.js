@@ -8,6 +8,12 @@
  * in production.
  */
 import { Router } from 'express';
+import {
+  fetchV34SignalDetail,
+  fetchV34SignalsList,
+  getV34UpstreamUrl,
+  V34UpstreamError,
+} from '../services/v34UpstreamProvider.js';
 import { getStrategy, isKnownStrategyId } from '../services/strategyCatalog.js';
 import { getStrategyState, listStrategyStates } from '../services/strategySettings.js';
 import {
@@ -372,6 +378,45 @@ router.get('/signals', async (req, res, next) => {
     const parsed = parseSignalQuery(req.query);
     if (!parsed.ok) return res.status(parsed.statusCode).json({ error: parsed.error });
 
+    const upstreamUrl = getV34UpstreamUrl();
+    if (upstreamUrl) {
+      try {
+        const upstream = await fetchV34SignalsList(upstreamUrl, {
+          symbol: parsed.filters.symbol,
+          status: parsed.filters.status,
+          open: req.query.open === 'true' || req.query.open === 'false' ? req.query.open : undefined,
+          limit: parsed.limit,
+          cursor: req.query.cursor,
+        });
+        let items = upstream.items;
+        if (parsed.filters.direction) {
+          items = items.filter((item) => item.direction === parsed.filters.direction);
+        }
+        if (parsed.filters.strategyId) {
+          items = items.filter((item) => item.strategy?.id === parsed.filters.strategyId);
+        }
+        return res.json({
+          items,
+          count: items.length,
+          total: items.length,
+          limit: parsed.limit,
+          nextCursor: upstream.nextCursor ?? null,
+          asOf: upstream.asOf || new Date().toISOString(),
+          stale: Boolean(upstream.stale),
+          staleReason: upstream.staleReason ?? null,
+          scannerEnabled: true,
+          producerEnabled: true,
+          enabledStrategyIds: [V34_MOBILE_STRATEGY_ID],
+          source: 'primary-server',
+        });
+      } catch (err) {
+        if (err instanceof V34UpstreamError) {
+          return res.status(err.statusCode).json({ error: err.code, message: err.message });
+        }
+        throw err;
+      }
+    }
+
     const [signals, total, strategyStates] = await Promise.all([
       listSignals({ ...parsed.filters, limit: parsed.limit, offset: parsed.offset }),
       countSignals(parsed.filters),
@@ -424,6 +469,19 @@ router.get('/signals/:id', async (req, res, next) => {
   try {
     if (!isSignalIdShape(req.params.id)) {
       return res.status(400).json({ error: 'Invalid signal id' });
+    }
+    const upstreamUrl = getV34UpstreamUrl();
+    if (upstreamUrl) {
+      try {
+        const signal = await fetchV34SignalDetail(upstreamUrl, req.params.id);
+        if (!signal) return res.status(404).json({ error: 'Signal not found' });
+        return res.json({ signal, source: 'primary-server' });
+      } catch (err) {
+        if (err instanceof V34UpstreamError) {
+          return res.status(err.statusCode).json({ error: err.code, message: err.message });
+        }
+        throw err;
+      }
     }
     const signal = await getSignalWithProgressById(req.params.id);
     if (!signal) {

@@ -29,6 +29,12 @@
 
 import { Router } from 'express';
 import {
+  fetchV34SignalsList,
+  getV34UpstreamUrl,
+  mapV34SignalToSiteRow,
+  V34UpstreamError,
+} from '../services/v34UpstreamProvider.js';
+import {
   listSignals,
   countSignals,
   getSignalWithProgressById,
@@ -168,6 +174,47 @@ router.get('/', async (req, res, next) => {
       direction:
         typeof direction === 'string' && direction ? String(direction).toUpperCase() : undefined,
     };
+
+    const upstreamUrl = getV34UpstreamUrl();
+    if (upstreamUrl) {
+      try {
+        const upstream = await fetchV34SignalsList(upstreamUrl, {
+          symbol: normalizedSymbol,
+          status: filters.status,
+          open: open === 'true' || open === 'false' ? open : undefined,
+          limit: parsedLimit.value,
+        });
+        let signals = upstream.items.map(mapV34SignalToSiteRow);
+        if (filters.direction) {
+          signals = signals.filter((s) => s.direction === filters.direction);
+        }
+        if (filters.strategyId) {
+          signals = signals.filter((s) => s.strategy_id === filters.strategyId);
+        }
+        return res.json({
+          signals,
+          count: signals.length,
+          total: signals.length,
+          limit: parsedLimit.value,
+          offset: parsedOffset.value,
+          maxLimit: MAX_SIGNALS_LIMIT,
+          ordering: 'created_at_desc',
+          appliedFilters: {
+            strategyId: filters.strategyId ?? null,
+            status: filters.status ?? null,
+            open: open === 'true' ? true : open === 'false' ? false : null,
+            symbol: filters.symbol ?? null,
+            direction: filters.direction ?? null,
+          },
+          source: 'v34-upstream',
+        });
+      } catch (err) {
+        if (err instanceof V34UpstreamError) {
+          return res.status(err.statusCode).json({ error: err.code, message: err.message });
+        }
+        throw err;
+      }
+    }
 
     const [signals, total] = await Promise.all([
       listSignals({ ...filters, limit: parsedLimit.value, offset: parsedOffset.value }),

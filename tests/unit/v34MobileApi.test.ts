@@ -58,7 +58,8 @@ describe('read-only V3.4 mobile API adapter', () => {
   });
 
   it('фильтрует сигналы по канонической паре и валидирует фильтры', () => {
-    const parsed = __internals.parseSignalQuery({
+    const parseQuery = __internals.parseSignalQuery as (q: Record<string, unknown>) => any;
+    const parsed = parseQuery({
       symbol: 'BTCUSDT',
       status: 'ACTIVE',
       direction: 'long',
@@ -78,16 +79,16 @@ describe('read-only V3.4 mobile API adapter', () => {
     });
     // The mobile route is a projection of the entire public server feed; a
     // non-V3.4 pair is valid unless the root signal API itself rejects it.
-    expect(__internals.parseSignalQuery({ symbol: 'ADAUSDT' }).filters.symbol).toBe('ADA/USDT');
-    expect(__internals.parseSignalQuery({ symbol: 'ADA' }).filters.symbol).toBe('ADA/USDT');
-    expect(__internals.parseSignalQuery({ symbol: 'ETH/BTC' }).filters.symbol).toBe('ETH/BTC');
-    expect(__internals.parseSignalQuery({ status: 'PROFIT' }).ok).toBe(false);
-    expect(__internals.parseSignalQuery({ status: 'ACTIVE,FILLED' }).ok).toBe(false);
-    expect(__internals.parseSignalQuery({ strategy: V34_MOBILE_STRATEGY_ID }).filters.strategyId)
+    expect(parseQuery({ symbol: 'ADAUSDT' }).filters.symbol).toBe('ADA/USDT');
+    expect(parseQuery({ symbol: 'ADA' }).filters.symbol).toBe('ADA/USDT');
+    expect(parseQuery({ symbol: 'ETH/BTC' }).filters.symbol).toBe('ETH/BTC');
+    expect(parseQuery({ status: 'PROFIT' }).ok).toBe(false);
+    expect(parseQuery({ status: 'ACTIVE,FILLED' }).ok).toBe(false);
+    expect(parseQuery({ strategy: V34_MOBILE_STRATEGY_ID }).filters.strategyId)
       .toBe(V34_MOBILE_STRATEGY_ID);
-    expect(__internals.parseSignalQuery({ open: 'false' }).filters.statuses)
+    expect(parseQuery({ open: 'false' }).filters.statuses)
       .toEqual(['TARGET_REACHED', 'INVALIDATED', 'CLOSED', 'EXPIRED', 'CANCELLED', 'UNRESOLVED']);
-    expect(__internals.parseSignalQuery({ status: 'ACTIVE', open: 'false' }).filters)
+    expect(parseQuery({ status: 'ACTIVE', open: 'false' }).filters)
       .toMatchObject({ status: 'ACTIVE', statuses: ['TARGET_REACHED', 'INVALIDATED', 'CLOSED', 'EXPIRED', 'CANCELLED', 'UNRESOLVED'] });
   });
 
