@@ -1,3 +1,5 @@
+// @ts-expect-error Server JavaScript module has no TypeScript declarations.
+import { mapV34SignalToSiteRow } from '../../server/services/v34UpstreamProvider.js';
 /**
  * serverSignalNotifications — ПРОДАКШН-лента колокольчика на серверных сигналах.
  *
@@ -231,6 +233,27 @@ describe('serverSignalNotifications: политика происхождения
 });
 
 describe('serverSignalNotifications: только новые события', () => {
+  it('V3.4 VERIFIED: первый снимок тихий, новый сигнал и переходы без дублей', () => {
+    const raw = { id: 'V34-BTCUSDT-1795942800000', strategy: { id: 'V3_4_HTF_ZONE_MITIGATION_QUALITY', version: '3.4' },
+      symbol: 'BTC/USDT', timeframe: '1h', direction: 'LONG', status: 'ACTIVE',
+      setupAt: '2026-11-29T09:00:00.000Z', publishedAt: '2026-11-29T10:00:00.000Z',
+      entryZone: { low: 100, high: 101 }, initialStopLoss: 90, targets: [{ level: 1, price: 110 }], provenance_status: 'VERIFIED' };
+    const map = (value: object) => mapV34SignalToSiteRow(value) as SignalDto;
+    const center = new ServerSignalNotificationCenter(); center.start(null);
+    const old = map(raw); expect(isProductionPolicySignal(old)).toBe(true);
+    expect(center.ingest([old])).toEqual([]);
+    const fresh = map({ ...raw, id: 'V34-BTCUSDT-1795946400000' });
+    expect(center.ingest([old, fresh]).map((n) => n.kind)).toEqual(['NEW_SIGNAL']);
+    expect(center.ingest([old, fresh])).toEqual([]);
+    const filled = map({ ...raw, status: 'FILLED', entry: { price: 100, at: '2026-11-29T11:00:00.000Z' } });
+    expect(center.ingest([filled, fresh]).map((n) => n.kind)).toEqual(['FILL']);
+    expect(center.ingest([filled, fresh])).toEqual([]);
+    const closed = map({ ...raw, status: 'INVALIDATED', closedAt: '2026-11-29T12:00:00.000Z', progress: { stopHit: false } });
+    expect(center.ingest([closed, fresh]).map((n) => n.kind)).toEqual(['OUTCOME']);
+    expect(center.ingest([closed, fresh])).toEqual([]);
+    expect(map({ ...raw, provenance_status: undefined }).provenanceStatus).toBe('UNKNOWN');
+  });
+
   it('первая синхронизация не звонит по уже существующим сигналам', () => {
     const center = new ServerSignalNotificationCenter();
     center.start(null);

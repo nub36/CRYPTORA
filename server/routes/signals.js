@@ -30,6 +30,7 @@
 import { Router } from 'express';
 import {
   fetchV34SignalsList,
+  fetchV34SignalDetail,
   getV34UpstreamUrl,
   mapV34SignalToSiteRow,
   V34UpstreamError,
@@ -178,23 +179,41 @@ router.get('/', async (req, res, next) => {
     const upstreamUrl = getV34UpstreamUrl();
     if (upstreamUrl) {
       try {
-        const upstream = await fetchV34SignalsList(upstreamUrl, {
-          symbol: normalizedSymbol,
-          status: filters.status,
-          open: open === 'true' || open === 'false' ? open : undefined,
-          limit: parsedLimit.value,
-        });
-        let signals = upstream.items.map(mapV34SignalToSiteRow);
-        if (filters.direction) {
-          signals = signals.filter((s) => s.direction === filters.direction);
-        }
-        if (filters.strategyId) {
-          signals = signals.filter((s) => s.strategy_id === filters.strategyId);
+        // The standalone API uses keyset cursors and caps each page at 100.
+        // Translate the site's bounded offset without pretending a page is the total.
+        const statusSet = filters.statuses;
+        const incompatible = filters.status && statusSet && !statusSet.includes(filters.status);
+        const otherStrategy = filters.strategyId && filters.strategyId !== 'V3_4_HTF_ZONE_MITIGATION_QUALITY';
+        let signals = [];
+        let total = 0;
+        if (!incompatible && !otherStrategy) {
+          let cursor;
+          let skipped = 0;
+          const seenCursors = new Set();
+          do {
+            const remaining = parsedOffset.value - skipped + parsedLimit.value - signals.length;
+            const upstream = await fetchV34SignalsList(upstreamUrl, {
+              symbol: normalizedSymbol,
+              status: filters.status ?? statusSet?.join(','),
+              direction: filters.direction,
+              limit: Math.min(100, remaining), cursor,
+            });
+            if (!Number.isInteger(upstream.total) || upstream.total < 0) throw new V34UpstreamError('V3.4 upstream total is unavailable');
+            total = upstream.total;
+            const skip = Math.min(upstream.items.length, Math.max(0, parsedOffset.value - skipped));
+            skipped += skip;
+            signals.push(...upstream.items.slice(skip).map(mapV34SignalToSiteRow));
+            const next = upstream.nextCursor;
+            if (!next || signals.length >= parsedLimit.value) break;
+            if (seenCursors.has(next) || !upstream.items.length) throw new V34UpstreamError('V3.4 upstream pagination is invalid');
+            seenCursors.add(next);
+            cursor = next;
+          } while (true);
         }
         return res.json({
           signals,
           count: signals.length,
-          total: signals.length,
+          total,
           limit: parsedLimit.value,
           offset: parsedOffset.value,
           maxLimit: MAX_SIGNALS_LIMIT,
@@ -206,6 +225,8 @@ router.get('/', async (req, res, next) => {
             symbol: filters.symbol ?? null,
             direction: filters.direction ?? null,
           },
+          statuses: [...SIGNAL_STATUSES],
+          openStatuses: [...OPEN_SIGNAL_STATUSES],
           source: 'v34-upstream',
         });
       } catch (err) {
@@ -303,6 +324,7 @@ router.get('/test-runs', async (req, res, next) => {
  */
 router.get('/statistics', async (req, res, next) => {
   try {
+    if (getV34UpstreamUrl()) return res.status(503).json({ error: 'V34_STATISTICS_UNAVAILABLE', message: 'Статистика V3.4 недоступна: источник не предоставляет достоверные агрегаты и историю для этих определений.' });
     if (typeof req.query.strategyId === 'string' && req.query.strategyId) {
       if (!isKnownStrategyId(req.query.strategyId)) {
         return res.status(400).json({
@@ -380,6 +402,18 @@ router.get('/monitor', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
+    const upstreamUrl = getV34UpstreamUrl();
+    if (upstreamUrl) {
+      if (!/^[A-Z0-9_-]{6,120}$/i.test(id)) return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid signal id' });
+      try {
+        const signal = await fetchV34SignalDetail(upstreamUrl, id);
+        if (!signal) return res.status(404).json({ error: 'SIGNAL_NOT_FOUND', message: 'Signal not found' });
+        return res.json({ signal: mapV34SignalToSiteRow(signal), source: 'v34-upstream' });
+      } catch (err) {
+        if (err instanceof V34UpstreamError) return res.status(err.statusCode).json({ error: err.code, message: err.message });
+        throw err;
+      }
+    }
     if (!isSignalIdShape(id)) {
       return res.status(400).json({
         error: 'INVALID_ID',

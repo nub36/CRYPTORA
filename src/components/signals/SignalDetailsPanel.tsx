@@ -240,19 +240,20 @@ export const SignalDetailsPanel: React.FC<SignalDetailsPanelProps> = ({ model, l
       </Collapsible>
 
       {/* Целостность — компактно (§7): хэши не доминируют на мобильном. */}
-      <Collapsible testId="signals-integrity" tone="muted" label="Целостность (SHA-256)" hint={`цепочка v${model.integrity.chainVersion}`}>
+      <Collapsible testId="signals-integrity" tone="muted" label="Целостность (SHA-256)" hint={model.integrity.chainVersion == null ? 'нет данных источника' : `цепочка v${model.integrity.chainVersion}`}>
         <div className="space-y-1.5">
           <p className="ui-helper">
-            Публикация сигнала неизменяема (связка `hash` → `previousHash`); исполнение и исход хэшируются
-            отдельно (`outcomeHash`). Цепочка версии {model.integrity.chainVersion}.
+            {model.integrity.hash && model.integrity.previousHash
+              ? `Хэши публикации и исхода предоставлены источником. Цепочка версии ${model.integrity.chainVersion ?? 'неизвестна'}.`
+              : 'Источник не предоставил данные цепочки целостности.'}
           </p>
           <div>
             <dt className="ui-label">Hash</dt>
-            <dd className="ui-hash mt-0.5 text-slate-300">{model.integrity.hash}</dd>
+            <dd className="ui-hash mt-0.5 text-slate-300">{model.integrity.hash ?? '—'}</dd>
           </div>
           <div>
             <dt className="ui-label">Previous hash</dt>
-            <dd className="ui-hash mt-0.5 text-slate-300">{model.integrity.previousHash}</dd>
+            <dd className="ui-hash mt-0.5 text-slate-300">{model.integrity.previousHash ?? '—'}</dd>
           </div>
           {model.integrity.outcomeHash && (
             <div>
@@ -260,10 +261,7 @@ export const SignalDetailsPanel: React.FC<SignalDetailsPanelProps> = ({ model, l
               <dd className="ui-hash mt-0.5 text-slate-300">{model.integrity.outcomeHash}</dd>
             </div>
           )}
-          <p className="ui-helper mt-1">
-            Полная проверка цепочки выполняется на сервере (`verifyChain()`); этот экран показывает сохранённые
-            значения, ничего не пересчитывая.
-          </p>
+          {model.integrity.hash && <p className="ui-helper mt-1">Экран показывает предоставленные источником значения, ничего не пересчитывая.</p>}
         </div>
       </Collapsible>
         </>
