@@ -1,7 +1,7 @@
 /**
  * SignalStatisticsPanel — СЕРВЕРНАЯ статистика сигналов.
  *
- * Источник — `GET /api/signals/statistics` (агрегаты по PostgreSQL), а не
+ * Источник — `GET /api/signals/statistics` (PostgreSQL или недоступно при V3.4), а не
  * браузерный `SignalsAuditLedger`. Поэтому числа одинаковы для всех
  * пользователей и переживают рестарт сервера.
  *

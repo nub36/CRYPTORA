@@ -69,13 +69,14 @@ describe('V3.4 loopback upstream provider (GET /api/signals + GET /api/v1/signal
     upstreamServer = http.createServer((req, res) => {
       res.setHeader('content-type', 'application/json');
       if (req.url?.startsWith('/api/v1/signals/') && req.url.includes(UPSTREAM_SIGNAL.id)) {
-        res.end(JSON.stringify(UPSTREAM_SIGNAL));
+        res.end(JSON.stringify({ signal: UPSTREAM_SIGNAL }));
         return;
       }
       if (req.url?.startsWith('/api/v1/signals')) {
         res.end(JSON.stringify({
           items: [UPSTREAM_SIGNAL],
           count: 1,
+          total: 1,
           nextCursor: null,
           asOf: '2026-10-05T12:00:00.000Z',
           stale: false,

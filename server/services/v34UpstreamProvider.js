@@ -44,6 +44,7 @@ async function fetchUpstreamJson(url, timeoutMs = DEFAULT_TIMEOUT_MS) {
       method: 'GET',
       signal: controller.signal,
       headers: { accept: 'application/json' },
+      redirect: 'error',
     });
   } catch (err) {
     const reason = err?.name === 'AbortError' ? 'timeout' : (err?.message || 'network error');
@@ -71,33 +72,42 @@ async function fetchUpstreamJson(url, timeoutMs = DEFAULT_TIMEOUT_MS) {
  * preserving the exact upstream id, status, direction, and levels.
  */
 export function mapV34SignalToSiteRow(item) {
-  const targets = Array.isArray(item.targets) ? item.targets.map((t) => t.price) : [];
+  const targets = Array.isArray(item.targets) ? item.targets.map((t) => typeof t === 'number' ? t : t.price) : null;
   return {
     id: item.id,
-    strategy_id: item.strategy?.id || 'V3_4_HTF_ZONE_MITIGATION_QUALITY',
-    strategy_version: item.strategy?.version || '3.4',
-    symbol: item.symbol,
-    timeframe: item.timeframe || '1h',
-    direction: item.direction,
-    status: item.status,
-    signal_candle_ts: item.setupAt || item.publishedAt,
-    published_at: item.publishedAt,
-    entry_min: item.entryZone?.low ?? null,
-    entry_max: item.entryZone?.high ?? null,
-    stop_loss: item.initialStopLoss ?? null,
-    targets,
-    tp1: targets[0] ?? null,
-    tp2: targets[1] ?? null,
-    fill_price: item.entry?.price ?? null,
-    filled_at: item.entry?.at ?? null,
-    closed_at: item.closedAt ?? null,
-    exit_reason: item.outcome?.exitReason ?? null,
-    exit_price: item.outcome?.exitPrice ?? null,
-    result_r: item.outcome?.resultR ?? null,
-    net_result_r: item.outcome?.netResultR ?? null,
-    pnl_result_pct: item.outcome?.pnlResultPct ?? null,
-    bars_held: item.outcome?.barsHeld ?? null,
-    provenance_status: item.provenanceStatus || 'VERIFIED',
+    strategyId: item.strategy?.id ?? item.strategyId ?? item.strategy_id ?? null,
+    strategyVersion: item.strategy?.version ?? item.strategyVersion ?? item.strategy_version ?? null,
+    engineSetupId: item.engineSetupId ?? item.engine_setup_id ?? null,
+    symbol: item.symbol, timeframe: item.timeframe, direction: item.direction, status: item.status,
+    signalCandleTs: item.setupAt ?? item.signalCandleTs ?? item.signal_candle_ts ?? null,
+    createdAt: item.publishedAt ?? item.createdAt ?? item.created_at ?? null,
+    updatedAt: item.statusAt ?? item.updatedAt ?? item.updated_at ?? null,
+    entryType: item.entryType ?? item.entry_type ?? null,
+    validForBars: item.validForBars ?? item.valid_for_bars ?? null,
+    exitRule: item.exitRule ?? item.exit_rule ?? null,
+    entryMin: item.entryZone?.low ?? item.entryMin ?? item.entry_min ?? null,
+    entryMax: item.entryZone?.high ?? item.entryMax ?? item.entry_max ?? null,
+    stopLoss: item.initialStopLoss ?? item.stopLoss ?? item.stop_loss ?? null,
+    targets, tp1: targets?.[0] ?? item.tp1 ?? null, tp2: targets?.[1] ?? item.tp2 ?? null,
+    fillPrice: item.entry?.price ?? item.fillPrice ?? item.fill_price ?? null,
+    filledAt: item.entry?.at ?? item.filledAt ?? item.filled_at ?? null,
+    fillStop: item.execution?.stopLoss ?? item.fillStop ?? item.fill_stop ?? null,
+    fillTargets: item.execution?.targets?.map((t) => typeof t === 'number' ? t : t.price) ?? item.fillTargets ?? item.fill_targets ?? null,
+    closedAt: item.closedAt ?? item.closed_at ?? null,
+    closeReason: item.outcome?.exitReason ?? item.closeReason ?? item.close_reason ?? null,
+    closePrice: item.outcome?.exitPrice ?? item.closePrice ?? item.close_price ?? null,
+    resultR: item.outcome?.resultR ?? item.resultR ?? item.result_r ?? null,
+    netResultR: item.outcome?.netResultR ?? item.netResultR ?? item.net_result_r ?? null,
+    pnlResultPct: item.outcome?.pnlResultPct ?? item.pnlResultPct ?? item.pnl_result_pct ?? null,
+    barsHeld: item.outcome?.barsHeld ?? item.barsHeld ?? item.bars_held ?? null,
+    provenanceStatus: item.provenanceStatus ?? item.provenance_status ?? 'UNKNOWN',
+    metadata: item.metadata ?? null, hash: item.hash ?? null,
+    previousHash: item.previousHash ?? item.previous_hash ?? null,
+    outcomeHash: item.outcomeHash ?? item.outcome_hash ?? null,
+    chainVersion: item.chainVersion ?? item.chain_version ?? null,
+    testRunId: item.testRunId ?? item.test_run_id ?? null,
+    progress: item.progress ?? undefined,
+    lifecycleEvents: Array.isArray(item.events) ? item.events.map((e) => ({ eventType: e.type, occurredAt: e.occurredAt })) : item.lifecycleEvents,
   };
 }
 
@@ -105,7 +115,7 @@ export async function fetchV34SignalsList(upstreamUrl, query = {}) {
   const qs = new URLSearchParams();
   if (query.symbol) qs.set('symbol', String(query.symbol));
   if (query.status) qs.set('status', String(query.status));
-  if (query.open !== undefined && query.open !== '') qs.set('open', String(query.open));
+  if (query.direction) qs.set('direction', String(query.direction));
   if (query.limit !== undefined) qs.set('limit', String(query.limit));
   if (query.cursor) qs.set('cursor', String(query.cursor));
 
@@ -120,8 +130,9 @@ export async function fetchV34SignalsList(upstreamUrl, query = {}) {
 export async function fetchV34SignalDetail(upstreamUrl, id) {
   const { status, body } = await fetchUpstreamJson(`${upstreamUrl}/api/v1/signals/${encodeURIComponent(id)}`);
   if (status === 404) return null;
-  if (!body || typeof body.id !== 'string') {
+  const signal = body?.signal ?? body;
+  if (!signal || typeof signal.id !== 'string') {
     throw new V34UpstreamError('V3.4 upstream signal detail has invalid shape', 502);
   }
-  return body;
+  return signal;
 }

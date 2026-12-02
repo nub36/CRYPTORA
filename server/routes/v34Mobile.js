@@ -381,29 +381,42 @@ router.get('/signals', async (req, res, next) => {
     const upstreamUrl = getV34UpstreamUrl();
     if (upstreamUrl) {
       try {
-        const upstream = await fetchV34SignalsList(upstreamUrl, {
-          symbol: parsed.filters.symbol,
-          status: parsed.filters.status,
-          open: req.query.open === 'true' || req.query.open === 'false' ? req.query.open : undefined,
-          limit: parsed.limit,
-          cursor: req.query.cursor,
-        });
-        let items = upstream.items;
-        if (parsed.filters.direction) {
-          items = items.filter((item) => item.direction === parsed.filters.direction);
-        }
-        if (parsed.filters.strategyId) {
-          items = items.filter((item) => item.strategy?.id === parsed.filters.strategyId);
+        const incompatible = parsed.filters.status && parsed.filters.statuses && !parsed.filters.statuses.includes(parsed.filters.status);
+        const otherStrategy = parsed.filters.strategyId && parsed.filters.strategyId !== V34_MOBILE_STRATEGY_ID;
+        let items = [];
+        let total = 0;
+        let upstream = null;
+        if (!incompatible && !otherStrategy) {
+          let cursor;
+          let skipped = 0;
+          const seen = new Set();
+          do {
+            upstream = await fetchV34SignalsList(upstreamUrl, {
+              symbol: parsed.filters.symbol,
+              status: parsed.filters.status ?? parsed.filters.statuses?.join(','),
+              direction: parsed.filters.direction,
+              limit: Math.min(100, parsed.offset - skipped + parsed.limit - items.length), cursor,
+            });
+            if (!Number.isInteger(upstream.total) || upstream.total < 0) throw new V34UpstreamError('V3.4 upstream total is unavailable');
+            total = upstream.total;
+            const skip = Math.min(upstream.items.length, Math.max(0, parsed.offset - skipped));
+            skipped += skip;
+            items.push(...upstream.items.slice(skip).map((item) => ({ ...item, provenanceStatus: item.provenanceStatus ?? item.provenance_status ?? 'UNKNOWN' })));
+            const next = upstream.nextCursor;
+            if (!next || items.length >= parsed.limit) break;
+            if (seen.has(next) || !upstream.items.length) throw new V34UpstreamError('V3.4 upstream pagination is invalid');
+            seen.add(next); cursor = next;
+          } while (true);
         }
         return res.json({
           items,
           count: items.length,
-          total: items.length,
+          total,
           limit: parsed.limit,
-          nextCursor: upstream.nextCursor ?? null,
-          asOf: upstream.asOf || new Date().toISOString(),
-          stale: Boolean(upstream.stale),
-          staleReason: upstream.staleReason ?? null,
+          nextCursor: parsed.offset + items.length < total ? String(parsed.offset + items.length) : null,
+          asOf: upstream?.asOf || new Date().toISOString(),
+          stale: Boolean(upstream?.stale),
+          staleReason: upstream?.staleReason ?? null,
           scannerEnabled: true,
           producerEnabled: true,
           enabledStrategyIds: [V34_MOBILE_STRATEGY_ID],
@@ -467,15 +480,15 @@ router.get('/signals', async (req, res, next) => {
 
 router.get('/signals/:id', async (req, res, next) => {
   try {
-    if (!isSignalIdShape(req.params.id)) {
+    const upstreamUrl = getV34UpstreamUrl();
+    if (upstreamUrl ? !/^[A-Z0-9_-]{6,120}$/i.test(req.params.id) : !isSignalIdShape(req.params.id)) {
       return res.status(400).json({ error: 'Invalid signal id' });
     }
-    const upstreamUrl = getV34UpstreamUrl();
     if (upstreamUrl) {
       try {
         const signal = await fetchV34SignalDetail(upstreamUrl, req.params.id);
         if (!signal) return res.status(404).json({ error: 'Signal not found' });
-        return res.json({ signal, source: 'primary-server' });
+        return res.json({ signal: { ...signal, provenanceStatus: signal.provenanceStatus ?? signal.provenance_status ?? 'UNKNOWN' }, source: 'primary-server' });
       } catch (err) {
         if (err instanceof V34UpstreamError) {
           return res.status(err.statusCode).json({ error: err.code, message: err.message });

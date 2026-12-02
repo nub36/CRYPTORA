@@ -162,12 +162,12 @@ export interface SignalDto {
     publishedAt?: string | null;
   } | null;
   // ── Целостность ──
-  hash: string;
-  previousHash: string;
+  hash: string | null;
+  previousHash: string | null;
   /** Хэш изменяемой части (исполнение + исход). Публикация при этом неизменяема. */
   outcomeHash: string | null;
   /** 1 = строка формы миграции 007, 2 = форма 009. */
-  chainVersion: number;
+  chainVersion: number | null;
   /**
    * Карантин происхождения (миграция 011, `signals.provenance_status`).
    *
@@ -221,7 +221,7 @@ export interface SignalsPageDto {
   };
   statuses: SignalStatus[];
   openStatuses: SignalStatus[];
-  source: 'server';
+  source: 'server' | 'v34-upstream';
 }
 
 /**

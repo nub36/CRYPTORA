@@ -1,3 +1,5 @@
+// @ts-expect-error Server JavaScript module has no TypeScript declarations.
+import { mapV34SignalToSiteRow } from '../../server/services/v34UpstreamProvider.js';
 /**
  * SignalsPage (V2) — интеграция страницы с серверной лентой и графиком.
  *
@@ -329,6 +331,25 @@ describe('SignalsPage V2: иерархия и источник данных', ()
     expect(provider.getCandles).toHaveBeenLastCalledWith('BTC', '4h', 500);
     // По-прежнему только один символ — веера нет.
     expect(new Set(provider.getCandles.mock.calls.map((c) => c[0]))).toEqual(new Set(['BTC']));
+  });
+
+  it('V3.4 upstream уровни отображаются в карточке после нормализации', async () => {
+    const dto = mapV34SignalToSiteRow({
+      id: 'V34-BTCUSDT-1795942800000', strategy: { id: 'V3_4_HTF_ZONE_MITIGATION_QUALITY', version: '3.4' },
+      symbol: 'BTC/USDT', timeframe: '1h', direction: 'LONG', status: 'ACTIVE',
+      setupAt: '2026-11-29T09:00:00.000Z', publishedAt: '2026-11-29T10:00:00.000Z',
+      entryZone: { low: 61300.17, high: 61988.43 }, initialStopLoss: 60901.53,
+      targets: [{ level: 1, price: 62450.21 }, { level: 2, price: 63980.09 }], provenanceStatus: 'VERIFIED',
+    }) as SignalDto;
+    renderSignals(mockProvider(), stubSignalsFetch([dto]));
+    await waitFor(() => expect(document.querySelector('[data-qa="signals-disclosure-levels"]')).not.toBeNull());
+    fireEvent.click(document.querySelector('[data-qa="signals-disclosure-levels"]')!);
+    const list = document.querySelector('[data-qa="signals-level-list"]')!;
+    expect(list.textContent).toContain('61');
+    expect(list.textContent).toContain('60');
+    expect(list.querySelectorAll('[data-kind="target"]')).toHaveLength(2);
+    expect(list.textContent).toContain('62');
+    expect(list.textContent).toContain('63');
   });
 
   it('три цели отображаются всеми строками (Цель 1/2/3)', async () => {

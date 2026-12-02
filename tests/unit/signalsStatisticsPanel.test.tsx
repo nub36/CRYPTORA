@@ -260,6 +260,12 @@ describe('Панель серверной статистики — plain-languag
     expect(qa('signals-statistics-error')?.textContent).toContain('Это не значит, что сигналов нет');
   });
 
+  it('V3.4 недоступность не показывает нулевые результаты', async () => {
+    await open(new Error('Статистика V3.4 недоступна: источник не предоставляет достоверные агрегаты'));
+    expect(text('signals-statistics-error')).toContain('Статистика V3.4 недоступна');
+    expect(qa('stat-published')).toBeNull();
+  });
+
   it('неполный ответ тоже считается ошибкой, а не нулями', async () => {
     await open({ definitions: {} } as unknown as SignalStatisticsDto);
     expect(qa('signals-statistics-error')).not.toBeNull();

@@ -404,7 +404,7 @@ export const AlertsModal: React.FC = () => {
               </div>
             </div>
             <p className="text-[11px] text-slate-500 font-sans mb-2">
-              Новый сигнал, исполнение входа и исходы — ТОЛЬКО из серверной ленты (PostgreSQL,
+              Новый сигнал, исполнение входа и исходы — ТОЛЬКО из серверной ленты (
               <span className="font-mono"> GET /api/signals</span>). Показываются лишь строки со статусом
               происхождения VERIFIED: карантинные (MISMATCH/UNKNOWN) продакшн-событием не считаются.
             </p>

@@ -207,9 +207,9 @@ export interface SignalUiModel {
   };
 
   integrity: {
-    chainVersion: number;
-    hash: string;
-    previousHash: string;
+    chainVersion: number | null;
+    hash: string | null;
+    previousHash: string | null;
     outcomeHash: string | null;
     /** Короткая форма для компактного индикатора (§7: хэши не доминируют). */
     hashShort: string;
