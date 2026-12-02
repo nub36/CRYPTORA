@@ -64,5 +64,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # GitHub Pages должен быть включён в настройках репозитория, иначе
+      # actions/deploy-pages падает с 404. Включаем его токеном Actions
+      # (permissions: pages: write выше), чтобы ручная настройка в UI не была
+      # обязательным шагом перед первым запуском.
+      - name: Ensure GitHub Pages is enabled (Actions source)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "GitHub Pages site already enabled"
+          else
+            gh api -X POST "repos/${{ github.repository }}/pages" -f build_type=workflow
+          fi
+
       - id: deployment
         uses: actions/deploy-pages@v4
