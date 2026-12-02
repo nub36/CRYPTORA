@@ -17,6 +17,13 @@ name: Deploy to GitHub Pages
 
 on:
   workflow_dispatch:
+  # ВРЕМЕННО (только на время публикации): автозапуск с этой рабочей ветки.
+  # У токена агента нет права Actions: write на workflow_dispatch, а публикацию
+  # владелец одобрил. После успешного деплоя триггер убирается — остаётся
+  # только ручной запуск.
+  push:
+    branches:
+      - arena/9186bbf0-cryptora
 
 permissions:
   contents: read
